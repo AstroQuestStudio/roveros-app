@@ -584,6 +584,11 @@ function surEtat(e) {
   if (S.vue === 'bord') bord.majEtat(eAffiche, S.modes, carte.positionAbsolue(e) ?? undefined, suiviTension.minimum);
   if (e.rssi) poserDonnee($('#liaison-signal'), 'barres', barresSignal(e.rssi));
   majBatterieEntete(e, etatTension);
+  // Batterie qui s'effondre en plein turbo : on le coupe (la carte moteurs décroche : « roue bloquée »)
+  if (PREF.vitesse > 1.0 && e.tension > 3 && e.tension < TENSION_TURBO_MIN - 0.2) {
+    S.tBatFaible = S.tBatFaible ?? performance.now();
+    if (performance.now() - S.tBatFaible > 1500) { S.tBatFaible = null; afficherToast('err', `Batterie faible (${e.tension.toFixed(1).replace('.', ',')} V) : Turbo coupé.`); regleVitesse(1.0); }
+  } else S.tBatFaible = null;
   const nomMode = e.comportement === 0 && !carte.chemin.length ? 'Manuel' : (S.modes[e.comportement] ? libelleMode(S.modes[e.comportement]) : e.comportement === 0 ? 'En route' : `Mode ${e.comportement}`);
   const jeton = $('#info-mode');
   poserTexte(jeton, e.flags.urgence ? "Arrêt d'urgence" : nomMode);
@@ -1349,9 +1354,19 @@ function gererTurbo(avant, apres) {
   } else return;
   setTimeout(() => envoyerTexte('params', { silencieux: true }), 300);
 }
+/** Au-dessus de 1 m/s (turbo) les moteurs tirent à pleine puissance : sur des batteries faibles la tension s'effondre et la carte moteurs décroche. */
+const TENSION_TURBO_MIN = 6.9;
+function tensionAssezHaute() {
+  const t = S.etat?.tension;
+  return !(t > 3 && t < TENSION_TURBO_MIN);
+}
 function regleVitesse(v, envoyer = true) {
   const avant = PREF.vitesse;
   v = limiterVitesse(v);
+  if (v > 1.0 && S.transport?.connecte && !tensionAssezHaute()) {
+    afficherToast('err', `Batterie faible (${S.etat.tension.toFixed(1).replace('.', ',')} V) : Turbo refusé, vitesse limitée à 1 m/s. Changez les piles.`);
+    v = 1.0;
+  }
   if (envoyer) gererTurbo(avant, v);
   PREF.vitesse = v; stocker('vitesse_ms', String(v));
   $('#vitesse').value = v;
@@ -1502,7 +1517,7 @@ function majSecurites() {
   const pilule = $('#btn-secu-rapide');
   pilule.hidden = !connecte || etat === 'inconnu' || etat === 'absent';
   pilule.dataset.etat = coupees ? 'off' : 'on';
-  pilule.textContent = coupees ? '🛡 SÉCURITÉS OFF' : '🛡 Sécurités ON';
+  pilule.replaceChildren('🛡', Object.assign(document.createElement('small'), { textContent: coupees ? 'OFF' : 'ON' }));
   $('#cran-rapide').hidden = !(S.transport?.nom === 'relais' && connecte);
   sw.setAttribute('aria-checked', String(!coupees));
   sw.disabled = !connecte || etat === 'inconnu' || etat === 'absent' || S.securitesEnCours;
@@ -2143,6 +2158,7 @@ function dessinerVideo(image) {
 }
 function montrerVideo(visible) {
   $('#video-poste').hidden = !visible;
+  $('#video-outils').hidden = !visible;
   $('#vue-pilotage').classList.toggle('avec-video', visible);
 }
 function compterImageVideo() {
@@ -2176,6 +2192,7 @@ function basculerVideo(actif) {
   if (t?.nom !== 'relais') return;
   imagesVideo = 0; debutVideo = performance.now(); octetsVideo = 0;
   t.demanderVideo(actif, afficherImageVideo);
+  if (actif) { montrerVideo(true); $('#video-info').textContent = 'Démarrage de la caméra du téléphone…'; }
   if (!actif) montrerVideo(false);
   stocker('video-poste', actif ? '1' : '0');
 }

@@ -31,8 +31,14 @@ export const TYPE_CONFIG = 3; // [3, codec en UTF-8] : annonce le profil H.264 a
 
 /** Débit de départ selon la taille et la cadence (le débit s'adapte ensuite à la liaison). */
 export function debitDepart(hauteur, fps) {
-  return hauteur >= 1080 ? (fps > 30 ? 12_000_000 : 10_000_000) : (fps > 30 ? 8_000_000 : 6_000_000);
+  return hauteur >= 1080 ? (fps > 30 ? 7_000_000 : 6_000_000) : (fps > 30 ? 3_500_000 : 3_000_000);
 }
+
+/**
+ * Plafond de débit : 5 Mbit/s en 720p, 10 Mbit/s en 1080p. Au-delà la file d'attente du Wi-Fi du téléphone grossit et retarde AUSSI
+ * les ordres de pilotage (latence de 110 ms portée à 200 ms avec 7 Mbit/s de vidéo, mesuré).
+ */
+export function debitMax(hauteur) { return hauteur >= 1080 ? 10_000_000 : 5_000_000; }
 
 /** Niveau H.264 (hexadécimal) assez haut pour cette taille et cette cadence (macroblocs/seconde). */
 export function niveauH264(largeur, hauteur, fps) {
@@ -78,9 +84,9 @@ export async function configH264(largeur, hauteur, fps, debit) {
 }
 
 /** Débit suivant selon l'arriéré d'envoi : on baisse vite quand ça sature, on remonte doucement quand tout passe. */
-export function adapterDebit(debit, enAttenteOctets, secondesCalmes) {
+export function adapterDebit(debit, enAttenteOctets, secondesCalmes, plafond = DEBIT_MAX) {
   if (enAttenteOctets > 100 * 1024) return { debit: Math.max(DEBIT_MIN, Math.round(debit * 0.7)), calmes: 0 };
-  if (enAttenteOctets < 8 * 1024 && secondesCalmes >= 4) return { debit: Math.min(DEBIT_MAX, Math.round(debit * 1.15)), calmes: 0 };
+  if (enAttenteOctets < 8 * 1024 && secondesCalmes >= 4) return { debit: Math.min(plafond, Math.round(debit * 1.15)), calmes: 0 };
   return { debit, calmes: enAttenteOctets < 8 * 1024 ? secondesCalmes + 1 : 0 };
 }
 
@@ -225,7 +231,7 @@ export class EmetteurVideo extends EventTarget {
 
   _adapterDebit() {
     if (this.mode !== 'h264' || this._encodeur?.state !== 'configured') return;
-    const r = adapterDebit(this.debit, this.session.enAttente, this._calmes);
+    const r = adapterDebit(this.debit, this.session.enAttente, this._calmes, debitMax(this.hauteur));
     this._calmes = r.calmes;
     if (r.debit !== this.debit) {
       this.debit = r.debit;

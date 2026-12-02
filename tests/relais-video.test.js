@@ -1,7 +1,7 @@
 // Vidéo du relais : adaptation du débit, types de messages.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adapterDebit, TYPE_CLE, TYPE_DELTA, TYPE_CONFIG, niveauH264, codecsH264, debitDepart } from '../js/relais-video.js';
+import { adapterDebit, TYPE_CLE, TYPE_DELTA, TYPE_CONFIG, niveauH264, codecsH264, debitDepart, debitMax } from '../js/relais-video.js';
 
 test('débit : il baisse vite quand l\'envoi sature, remonte doucement après 4 s calmes, reste borné', () => {
   let r = adapterDebit(4_000_000, 200 * 1024, 0);
@@ -11,7 +11,9 @@ test('débit : il baisse vite quand l\'envoi sature, remonte doucement après 4 
   assert.deepEqual(r, { debit: 4_000_000, calmes: 1 });
   r = adapterDebit(4_000_000, 1000, 4);
   assert.equal(r.debit, 4_600_000);
-  assert.equal(adapterDebit(16_000_000, 0, 10).debit, 16_000_000, 'plafond');
+  assert.equal(adapterDebit(16_000_000, 0, 10).debit, 16_000_000, 'plafond par défaut');
+  assert.equal(adapterDebit(4_900_000, 0, 10, debitMax(720)).debit, 5_000_000, 'plafond du 720p : 5 Mbit/s');
+  assert.equal(debitMax(1080), 10_000_000);
   assert.equal(adapterDebit(1_600_000, 500 * 1024, 0).debit, 1_500_000, 'plancher');
 });
 

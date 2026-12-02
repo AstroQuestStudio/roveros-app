@@ -108,16 +108,6 @@
       <!-- Retour vidéo de la caméra du téléphone (poste de contrôle) : plein écran, la carte passe en miniature -->
       <div id="video-poste" class="video-poste" hidden>
         <canvas id="video-canvas" aria-label="Caméra du téléphone posé sur le rover"></canvas>
-        <div class="video-outils">
-          <button type="button" id="video-orient" title="Portrait / paysage : tourne l'image de 90°" aria-label="Portrait ou paysage">↔</button>
-          <button type="button" id="video-hd" title="Qualité : 720p ou 1080p" aria-label="Qualité">HD</button>
-          <button type="button" id="video-cadre" title="Plein cadre (remplit l'écran, rogne les bords) ou image entière" aria-label="Plein cadre">⛶</button>
-          <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
-          <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
-          <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
-          <button type="button" id="video-miroir" title="Image en miroir" aria-label="Miroir">⇋</button>
-          <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
-        </div>
         <span id="video-info"></span>
       </div>
       <div class="carte-zone">
@@ -128,14 +118,6 @@
         </div>
       </div>
 
-      <!-- Poste de contrôle : les crans de vitesse sous la barre du haut, sans ouvrir de menu -->
-      <div class="cran-rapide" id="cran-rapide" role="group" aria-label="Vitesse maximale" hidden>
-        <button type="button" data-v="0.15">Lent</button>
-        <button type="button" data-v="0.4">Normal</button>
-        <button type="button" data-v="0.7">Rapide</button>
-        <button type="button" data-v="1">Max</button>
-        <button type="button" data-v="1.2" class="turbo">Turbo</button>
-      </div>
 
       <!-- En haut à gauche : ligne d'état, avertissement des sécurités, position estimée -->
       <div class="etat-bloc">
@@ -144,10 +126,27 @@
           <span class="bandeau-texte" id="bandeau-texte">Sécurités obstacles COUPÉES : le rover ne s'arrêtera pas devant un mur</span>
           <button type="button" class="bandeau-bouton" id="btn-securites-remettre">Remettre</button>
         </div>
-        <button type="button" class="pilule-secu" id="btn-secu-rapide" data-etat="on" hidden title="Sécurités obstacles : le rover freine devant ce que le sonar et la carte voient. Coupées, il ne s'arrête plus tout seul : le pilote en répond.">🛡 Sécurités ON</button>
+        <button type="button" class="bouclier-secu" id="btn-secu-rapide" data-etat="on" hidden title="Sécurités obstacles (ON : le rover freine devant ce que le sonar voit). Un clic les coupe ou les remet.">🛡<small>ON</small></button>
         <div class="ligne-etat" id="ligne-etat" data-niveau="neutre" role="status" aria-live="polite">
           <span class="ligne-etat-point" aria-hidden="true"></span>
           <span class="ligne-etat-texte" id="ligne-etat-texte">Pas de rover connecté</span>
+        </div>
+      <div class="cran-rapide" id="cran-rapide" role="group" aria-label="Vitesse maximale" hidden>
+        <button type="button" data-v="0.15">Lent</button>
+        <button type="button" data-v="0.4">Normal</button>
+        <button type="button" data-v="0.7">Rapide</button>
+        <button type="button" data-v="1">Max</button>
+        <button type="button" data-v="1.2" class="turbo">Turbo</button>
+      </div>
+        <div class="video-outils" id="video-outils" hidden>
+          <button type="button" id="video-orient" title="Portrait / paysage : tourne l'image de 90°" aria-label="Portrait ou paysage">↔</button>
+          <button type="button" id="video-hd" title="Qualité : 720p ou 1080p" aria-label="Qualité">HD</button>
+          <button type="button" id="video-cadre" title="Plein cadre (remplit l'écran, rogne les bords) ou image entière" aria-label="Plein cadre">⛶</button>
+          <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
+          <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
+          <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
+          <button type="button" id="video-miroir" title="Image en miroir" aria-label="Miroir">⇋</button>
+          <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
         </div>
         <div class="carte-info" aria-live="off">
           <span class="jeton" id="info-mode" hidden>Manuel</span>

@@ -81,11 +81,14 @@ export class TransportRelais extends Transport {
       return;
     }
     if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage, this.session.relaisPourVideo(), () => this.session.envoyer(Uint8Array.of(T_VIDEO, 3))); await this.recepteur.demarrer(); }
+    // La connexion vidéo met un instant à s'ouvrir et le téléphone n'envoie d'image clé qu'à la demande : on redemande toutes les
+    // 600 ms jusqu'à la première image (avant : toutes les 3 s, d'où une vidéo qui n'arrivait que bien après).
+    this.recepteur.session.addEventListener('ouvert', () => this._envoyerDemandeVideo());
     this._envoyerDemandeVideo();
     this._relanceVideo = setInterval(() => {
       if (!this._videoVoulu || this.recepteur?.recues > 0) { clearInterval(this._relanceVideo); return; }
       this._envoyerDemandeVideo();
-    }, 3000);
+    }, 600);
   }
 
   /** Cadence de la vidéo : 30 ou 60 images par seconde. */
