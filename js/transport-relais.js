@@ -5,20 +5,23 @@
 // (trame de service du relais, relais-regles.js).
 
 import { Transport } from './transport.js';
-import { SessionRtc } from './relais-rtc.js';
+import { SessionDouble } from './relais-liaison.js';
 import { publier, ecouter, choisirOffre, emballerReponse } from './relais-signal.js';
-import { T_RELAIS, ETAT_RELAIS } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, ETAT_RELAIS } from './relais-regles.js';
 
 export class TransportRelais extends Transport {
   constructor({ internet = true } = {}) {
     super('relais');
-    this.session = new SessionRtc({ internet });
+    this.session = new SessionDouble({ role: 'poste', internet });
+    this._vuTelephone = false;
+    this._accueil = null;
     this.roverPresent = false;
     this._voulu = false;
     this.session.addEventListener('ouvert', () => {
       if (!this._voulu) return;
       this._arretEcoute?.();
       this._changerEtat('connexion', 'Liaison avec le téléphone établie, en attente du rover…');
+      this._direBonjour();
     });
     this.session.addEventListener('ferme', () => {
       this.roverPresent = false;
@@ -34,6 +37,17 @@ export class TransportRelais extends Transport {
   }
 
   get candidats() { return this.session.candidats; }
+
+  /** Dit « je suis là » au téléphone jusqu'à ce qu'il réponde (par le relais de secours, il n'a pas pu nous entendre arriver). */
+  _direBonjour() {
+    clearInterval(this._accueil);
+    let n = 0;
+    this._accueil = setInterval(() => {
+      if (this._vuTelephone || !this._voulu || ++n > 60) { clearInterval(this._accueil); return; }
+      this.session.envoyer(Uint8Array.of(T_HELLO));
+    }, 1000);
+    this.session.envoyer(Uint8Array.of(T_HELLO));
+  }
 
   /**
    * Prise de contact par CODE COURT : écoute le sujet du code, répond à la dernière offre récente du téléphone, puis
@@ -83,6 +97,7 @@ export class TransportRelais extends Transport {
 
   _depuisTelephone(trame) {
     if (trame[0] === T_RELAIS) {
+      this._vuTelephone = true;
       const e = trame[1];
       if (e === ETAT_RELAIS.ROVER_CONNECTE) {
         this.roverPresent = true;
@@ -100,6 +115,7 @@ export class TransportRelais extends Transport {
 
   async deconnecter() {
     this._voulu = false;
+    clearInterval(this._accueil);
     this._arretEcoute?.();
     this.session.fermer();
     this._changerEtat('deconnecte');

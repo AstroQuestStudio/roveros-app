@@ -5,9 +5,9 @@
 //   3. si la liaison avec le poste se coupe, le téléphone arrête le rover (3 STOP).
 // Un seul poste à la fois : la session est celle d'un code d'appairage précis.
 
-import { SessionRtc } from './relais-rtc.js';
+import { SessionDouble } from './relais-liaison.js';
 import { publier, ecouter, reponseA } from './relais-signal.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, ETAT_RELAIS } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, ETAT_RELAIS } from './relais-regles.js';
 import { encoderStop, T } from './protocole.js';
 
 const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie (la liaison Wi-Fi ne suit pas)
@@ -18,7 +18,7 @@ export class Relais extends EventTarget {
     super();
     this.fournir = fournirTransport;
     this.horloge = horloge;
-    this.session = new SessionRtc({ internet });
+    this.session = new SessionDouble({ role: 'telephone', internet });
     this.veilleur = new VeilleurSilence(350);
     this.etat = 'prepare'; // prepare -> attente -> actif -> arrete
     this.refusees = 0;
@@ -115,6 +115,7 @@ export class Relais extends EventTarget {
   }
 
   _depuisPoste(trame) {
+    if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
     this.recues++;
     if (!autoriserVersRover(trame)) {
       this.refusees++;
