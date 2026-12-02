@@ -88,12 +88,11 @@ La direction visuelle suit les principes de [unslop](https://github.com/heydamir
 
 ## Poste de contrôle (PC) + téléphone relais
 
-Le téléphone reste posé sur le rover (Bluetooth) et prolonge la liaison par le Wi-Fi vers un PC : **PC → Wi-Fi → téléphone → Bluetooth → rover**.
+Le téléphone reste posé sur le rover (Bluetooth) et prolonge la liaison par Internet vers un PC : **PC → Internet → téléphone → Bluetooth → rover**. Ça marche sur un Wi-Fi d'école ou d'entreprise qui isole les appareils : les deux se connectent seulement EN SORTIE à un relais MQTT public (HiveMQ, EMQX ou Mosquitto).
 
-1. Téléphone, connecté au rover : *Se connecter* → *Relayer ce rover vers un PC* (code **0001** par défaut).
-2. PC : *Se connecter* → *Poste de contrôle (PC)* → *Connecter* (même code). Le PC pilote alors le rover (clavier, carte, journal…).
+1. Téléphone, connecté au rover : touchez le nom du rover en haut → *Relayer vers un PC…* (code **0001** par défaut). Gardez l'écran allumé.
+2. PC : nom du rover → *Poste de contrôle (PC)…* (même code). La connexion est automatique ; clavier, carte et journal fonctionnent comme en direct.
 
-Les deux appareils se retrouvent grâce au code : un relais public gratuit (ntfy.sh) ne fait passer que les deux messages d'appairage WebRTC ; la liaison est ensuite directe. Ce n'est pas un secret fort (le code est court et le sujet public) : il sert à se retrouver, pas à se protéger. Le PC ne peut ni mettre à jour le firmware ni redémarrer le rover (commandes bloquées par le téléphone), un seul PC à la fois, et le rover s'arrête si le PC se tait ou si la liaison se coupe pendant une marche. Gardez l'écran du téléphone allumé et la page ouverte.
-**Réseau d'entreprise ou d'école (appareils isolés)** : si la liaison directe (WebRTC) ne s'ouvre pas en 5 s, le téléphone et le PC passent automatiquement par un relais MQTT public (HiveMQ, EMQX ou Mosquitto, en sortie seulement) avec un sujet dérivé de l'appairage. Un peu plus lent (une à quelques dizaines de ms de plus), mais ça marche à travers les pare-feu. Le journal du relais dit quelle voie est utilisée. Essai forcé du secours : ajouter `?secours=1` à l'adresse.
+Simple avant tout : pas d'appairage, pas de mot de passe (le code sert à se retrouver, pas à se protéger ; n'importe qui connaissant le principe et le code peut se joindre). Le PC ne peut ni mettre à jour le firmware ni redémarrer le rover (commandes bloquées par le téléphone) ; si le PC se tait pendant une marche (500 ms) ou si la liaison au relais tombe, le téléphone arrête le rover, puis se reconnecte tout seul. Latence typique : 50 à 100 ms.
 
-Dépannage : si le réseau bloque ntfy.sh ou isole les appareils, l'appairage par long code à copier (sous « Dépannage ») reste possible ; l'option « Internet » ajoute le serveur STUN public de Google.
+Les modules `relais-signal.js`, `relais-rtc.js`, `relais-liaison.js` et `relais-code.js` (appairage WebRTC direct, utile sur un Wi-Fi qui laisse les appareils se parler) sont conservés mais ne sont plus utilisés par l'interface.

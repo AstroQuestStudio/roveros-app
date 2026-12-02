@@ -636,24 +636,13 @@
       <h2 id="rl-titre">Relayer vers un PC</h2>
       <button type="button" class="btn-icone" id="rl-fermer" aria-label="Fermer"></button>
     </div>
-    <p class="note">Le téléphone reste sur le rover et sert de pont : le PC pilote le rover à travers lui. Gardez l'écran allumé et cette page ouverte.</p>
+    <p class="note">Le téléphone reste sur le rover et sert de pont (par Internet) : le PC pilote le rover à travers lui. Gardez l'écran allumé et cette page ouverte.</p>
     <label class="champ-code">Code (le même sur le PC)
       <input id="rl-code" type="text" inputmode="numeric" maxlength="12" value="0001" autocomplete="off" spellcheck="false">
     </label>
     <p class="statut-relais" id="rl-etat" role="status">Préparation…</p>
     <ol class="journal-relais" id="rl-journal" aria-label="Déroulement"></ol>
-    <p class="note">Sur le PC : Se connecter → Poste de contrôle (PC), avec le même code.</p>
     <button type="button" class="bouton discret-bouton" id="rl-arreter" hidden>Arrêter le relais</button>
-    <details class="relais-avance">
-      <summary>Dépannage (sans le relais de rendez-vous)</summary>
-      <p class="note">Si le code ne marche pas (réseau qui bloque ntfy.sh), copiez ce long code sur le PC à la main.</p>
-      <label class="note"><input type="checkbox" id="rl-internet"> Réseau local seulement (sans le serveur STUN public de Google)</label>
-      <button type="button" class="bouton" id="rl-copier">Copier le long code</button>
-      <textarea id="rl-offre" rows="3" readonly spellcheck="false" aria-label="Long code à donner au PC"></textarea>
-      <label for="rl-reponse" class="note">Réponse du PC :</label>
-      <textarea id="rl-reponse" rows="3" spellcheck="false" autocomplete="off" aria-label="Code de réponse du PC"></textarea>
-      <button type="button" class="bouton" id="rl-valider">Valider la réponse</button>
-    </details>
   </dialog>
 
   <!-- ===== Poste de contrôle : côté PC ===== -->
@@ -662,23 +651,13 @@
       <h2 id="ps-titre">Poste de contrôle</h2>
       <button type="button" class="btn-icone" id="ps-fermer" aria-label="Fermer"></button>
     </div>
-    <p class="note">Pilotez le rover depuis ce PC, à travers le téléphone posé dessus (déjà connecté au rover, relais lancé).</p>
+    <p class="note">Pilotez le rover depuis ce PC, à travers le téléphone posé dessus (déjà connecté au rover, « Relayer vers un PC » lancé).</p>
     <label class="champ-code">Code (le même sur le téléphone)
       <input id="ps-code" type="text" inputmode="numeric" maxlength="12" value="0001" autocomplete="off" spellcheck="false">
     </label>
     <button type="button" class="bouton plein" id="ps-connecter">Connecter</button>
     <p class="statut-relais" id="ps-etat" role="status">Prêt.</p>
     <ol class="journal-relais" id="ps-journal" aria-label="Déroulement"></ol>
-    <details class="relais-avance">
-      <summary>Dépannage (sans le relais de rendez-vous)</summary>
-      <label class="note"><input type="checkbox" id="ps-internet"> Réseau local seulement (sans le serveur STUN public de Google)</label>
-      <label for="ps-offre" class="note">Long code du téléphone :</label>
-      <textarea id="ps-offre" rows="3" spellcheck="false" autocomplete="off" aria-label="Long code du téléphone"></textarea>
-      <button type="button" class="bouton" id="ps-repondre">Générer la réponse</button>
-      <label for="ps-reponse" class="note">Réponse à coller sur le téléphone :</label>
-      <textarea id="ps-reponse" rows="3" readonly spellcheck="false" aria-label="Code de réponse à donner au téléphone"></textarea>
-      <button type="button" class="bouton" id="ps-copier">Copier la réponse</button>
-    </details>
   </dialog>
 
   <!-- ===== Journal ===== -->

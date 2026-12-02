@@ -115,10 +115,10 @@ export class CanalMqtt extends EventTarget {
     this._voulu = true;
     for (const url of this.relais) {
       if (!this._voulu) return false;
-      this._noter(`Relais de secours : essai de ${new URL(url).host}…`);
+      this._noter(`Relais Internet : essai de ${new URL(url).host}…`);
       if (await this._essayer(url)) return true;
     }
-    this._noter('Aucun relais de secours joignable.');
+    this._noter('Aucun relais Internet joignable (le réseau bloque peut-être les connexions sortantes).');
     return false;
   }
 
