@@ -273,6 +273,7 @@ export class Pilote {
       joystick: { x: 0, y: 0 },
       rotation: { x: 0 },
       clavier: { x: 0, y: 0, w: 0 },
+      manette: { x: 0, y: 0, w: 0 }, // manette de jeu du PC (manette-jeu.js) : les trois axes se superposent
       inclinaison: { x: 0, y: 0 },
       figure: { x: 0, y: 0, w: 0 }, // figures.js : consigne de la figure jouée (doigt maintenu)
     };
@@ -317,9 +318,9 @@ export class Pilote {
     const s = this.sources;
     const p = (v) => Math.round(limiter(v, -1, 1) * 100);
     return {
-      vx: p(s.joystick.x + s.clavier.x + s.inclinaison.x + s.figure.x),
-      vy: p(s.joystick.y + s.clavier.y + s.inclinaison.y + s.figure.y),
-      w: p(s.rotation.x + s.clavier.w + s.figure.w),
+      vx: p(s.joystick.x + s.clavier.x + s.inclinaison.x + s.figure.x + s.manette.x),
+      vy: p(s.joystick.y + s.clavier.y + s.inclinaison.y + s.figure.y + s.manette.y),
+      w: p(s.rotation.x + s.clavier.w + s.figure.w + s.manette.w),
     };
   }
 

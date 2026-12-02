@@ -41,6 +41,7 @@ Le WebSocket depuis une page en `https` n'accepte que `ws://localhost` ou `wss:/
 - **Arrêt d'urgence** : toujours visible. Un toucher suffit à tout arrêter ; il reste verrouillé jusqu'à ce qu'on **maintienne** le bouton 1 seconde.
 - **Incliner** : pilotage en penchant le téléphone (tant qu'un doigt reste posé). Calibration du neutre et zone morte dans les réglages.
 - **Carte** : pincer pour zoomer, glisser pour déplacer, toucher un point pour y envoyer le rover.
+- **Manette de jeu (PC)** : toute manette reconnue par le navigateur (Xbox, PlayStation, 8BitDo…). Stick gauche = avancer / reculer / côté, stick droit (gauche-droite) = rotation : les trois se superposent (avancer en tournant, glisser en diagonale). Gâchette droite = boost progressif, gauche = précision. A = stop, LB / RB = cran de vitesse − / +, Y = bouclier (sécurités), X = vidéo. Manette débranchée en marche = stop immédiat.
 - **Clavier (PC)** : flèches ou ZQSD pour avancer (deux touches = diagonale Mecanum), A et E pour tourner. **Pavé numérique** : 8/2 avant/arrière, 4/6 gauche/droite, 7/9 tourner (verrouillage numérique allumé ou non), 5 ou Espace pour Stop, Échap pour l'arrêt d'urgence. Le rover s'arrête aussi si la fenêtre perd le focus ou passe en arrière-plan.
 - Réglages de confort : mode gaucher, vibrations, écran qui reste allumé, disposition télécommande ou carte, plein écran.
 

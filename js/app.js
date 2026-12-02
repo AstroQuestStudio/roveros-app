@@ -14,6 +14,7 @@ import { VERSION_APP } from './version.js';
 import { CODE_PAR_DEFAUT } from './relais-signal.js';
 import { VueCarte, formaterDistance } from './carte.js';
 import { Manette, Clavier, Pilote, toucheArret } from './manettes.js';
+import { ManetteJeu } from './manette-jeu.js';
 import { Inclinaison } from './inclinaison.js';
 import { Reglages, validerNomRover, lirePwmMax, commandePwmMax } from './reglages.js';
 import { TableauDeBord, SuiviTension, barresSignal } from './bord.js';
@@ -1302,6 +1303,19 @@ const manetteRot = new Manette($('#zone-rot'), $('#manette-rot'), {
   surRelache: () => pilote.definirContact('rotation', false),
   surDoigt: (act, x, y) => journal.noterDoigt(performance.now(), SOURCES_DOIGT.rot, ACTIONS_DOIGT[act] ?? 1, x, y),
 });
+// Manette de jeu du PC (Xbox, PlayStation…) : sticks superposés, gâchettes de vitesse, A = stop, LB/RB = cran, Y = bouclier, X = vidéo
+const CRANS_MANETTE = [0.15, 0.4, 0.7, 1.0, 1.2];
+new ManetteJeu(
+  (x, y, w, actif) => { pilote.definirContact('manette', actif); pilote.maj('manette', { x, y, w }); },
+  (nom) => {
+    if (nom === 'stop') { pilote.toutArreter(); courseJeu.arreter(performance.now()); if (!S.urgence.actif && S.transport?.connecte) S.transport.envoyer(encoderStop(), { priorite: true }); }
+    else if (nom === 'cran-' || nom === 'cran+') {
+      const i = CRANS_MANETTE.findIndex((v) => Math.abs(v - PREF.vitesse) < 0.06);
+      regleVitesse(CRANS_MANETTE[Math.max(0, Math.min(CRANS_MANETTE.length - 1, (i < 0 ? 1 : i) + (nom === 'cran+' ? 1 : -1)))]);
+    } else if (nom === 'securites') $('#btn-secu-rapide').click();
+    else if (nom === 'video') $('#btn-video').click();
+  },
+);
 new Clavier((x, y, w) => {
   pilote.definirContact('clavier', x !== 0 || y !== 0 || w !== 0);
   journal.noterDoigt(performance.now(), SOURCES_DOIGT.clavier, (x || y || w) ? 1 : 2, x, y);
