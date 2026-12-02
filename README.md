@@ -95,4 +95,6 @@ Le téléphone reste posé sur le rover (Bluetooth) et prolonge la liaison par I
 
 Simple avant tout : pas d'appairage, pas de mot de passe (le code sert à se retrouver, pas à se protéger ; n'importe qui connaissant le principe et le code peut se joindre). Le PC ne peut ni mettre à jour le firmware ni redémarrer le rover (commandes bloquées par le téléphone) ; si le PC se tait pendant une marche (500 ms) ou si la liaison au relais tombe, le téléphone arrête le rover, puis se reconnecte tout seul. Latence typique : 50 à 100 ms.
 
+**Retour vidéo** : le téléphone filme avec sa caméra arrière et envoie des images JPEG (320 × 180, jusqu'à 8 par seconde) sur une connexion séparée de celle des commandes ; elles s'affichent dans un cadre en haut à droite du PC (× pour fermer, menu du rover → *Vidéo du téléphone* pour le rouvrir). La caméra ne tourne que tant que le PC regarde. Le téléphone demande la permission de la caméra au lancement du relais : acceptez-la. Essai sans caméra : `?camerafictive=1`.
+
 Les modules `relais-signal.js`, `relais-rtc.js`, `relais-liaison.js` et `relais-code.js` (appairage WebRTC direct, utile sur un Wi-Fi qui laisse les appareils se parler) sont conservés mais ne sont plus utilisés par l'interface.

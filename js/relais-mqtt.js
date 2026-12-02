@@ -7,12 +7,13 @@
 // Si la connexion au relais tombe, elle est rétablie toute seule (« ferme » puis « ouvert »).
 
 import { CanalMqtt } from './mqtt-mini.js';
-import { empreinte, sujetsSecours } from './relais-liaison.js';
+import { empreinte, sujetsSecours, sujetsVideo } from './relais-liaison.js';
 
 export class SessionMqtt extends EventTarget {
-  constructor({ role = 'telephone' } = {}) {
+  constructor({ role = 'telephone', flux = 'controle' } = {}) {
     super();
     this.role = role;
+    this.flux = flux;
     this.ouvert = false;
     this.canal = null;
     this._voulu = false;
@@ -25,7 +26,8 @@ export class SessionMqtt extends EventTarget {
   async demarrer(code) {
     this._voulu = true;
     this._code = String(code);
-    const { emission, reception } = sujetsSecours(await empreinte(`code:${this._code}`), this.role);
+    const hash = await empreinte(`code:${this._code}`);
+    const { emission, reception } = this.flux === 'video' ? sujetsVideo(hash, this.role) : sujetsSecours(hash, this.role);
     this._sujets = { emission, reception };
     this._connecter();
   }

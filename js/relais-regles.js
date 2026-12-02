@@ -8,6 +8,8 @@ import { T } from './protocole.js';
 export const T_RELAIS = 0xf0;
 /** Trame d'accueil (poste -> téléphone) : « je suis là, dis-moi l'état du rover » (renvoyée jusqu'à la réponse). */
 export const T_HELLO = 0xf1;
+/** Demande de vidéo (poste -> téléphone) : [0xF2, 1] démarre la caméra du téléphone, [0xF2, 0] l'arrête. */
+export const T_VIDEO = 0xf2;
 export const ETAT_RELAIS = { ROVER_CONNECTE: 1, ROVER_ABSENT: 2, ARRET_SILENCE: 3 };
 
 /** Commandes texte refusées à distance : elles changent ou coupent le rover (mise à jour du firmware, redémarrage, nom). */

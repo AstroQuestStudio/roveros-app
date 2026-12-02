@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <div id="video-poste" class="video-poste" hidden><img id="video-img" alt="Caméra du téléphone"><span id="video-info"></span><button type="button" id="video-fermer" aria-label="Fermer la vidéo">×</button></div>
   <div id="bandeau-maj" class="bandeau-maj" role="status" hidden><span>Une nouvelle version est prête.</span> <button type="button" class="bouton plein" id="maj-recharger">Recharger</button></div>
 <div id="app" data-vue="pilotage" data-menu="ouvert">
 
@@ -66,6 +67,7 @@
           <button type="button" role="menuitem" id="mr-demo">Démo · Firmware Rust</button>
           <button type="button" role="menuitem" id="mr-demo-mpy">Démo · Firmware MicroPython</button>
           <button type="button" role="menuitem" id="mr-relais" hidden>Relayer vers un PC…</button>
+          <button type="button" role="menuitem" id="mr-video" hidden>Vidéo du téléphone</button>
           <button type="button" role="menuitem" id="mr-poste">Poste de contrôle (PC)…</button>
           <button type="button" role="menuitem" id="mr-deconnecter">Se déconnecter</button>
         </div>

@@ -6,7 +6,8 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, ETAT_RELAIS } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, ETAT_RELAIS } from './relais-regles.js';
+import { RecepteurVideo } from './relais-video.js';
 
 export class TransportRelais extends Transport {
   constructor() {
@@ -17,6 +18,9 @@ export class TransportRelais extends Transport {
     this._voulu = false;
     this._vuTelephone = false;
     this._accueil = null;
+    this.recepteur = null;
+    this._videoVoulu = false;
+    this._relanceVideo = null;
     this.session.addEventListener('journal', (ev) => { if (this._voulu && this.etat !== 'connecte') this._changerEtat('connexion', ev.detail); });
     this.session.addEventListener('ouvert', () => {
       if (!this._voulu) return;
@@ -41,6 +45,29 @@ export class TransportRelais extends Transport {
   }
 
   async connecter() { /* tout se fait dans rejoindre() */ }
+
+  /**
+   * Retour vidéo du téléphone : `surImage(blob)` reçoit chaque image JPEG. Le téléphone ne filme que tant qu'on le demande ;
+   * la demande est renvoyée toutes les 3 s tant qu'aucune image n'est arrivée (le téléphone peut arriver après nous).
+   */
+  async demanderVideo(actif, surImage) {
+    this._videoVoulu = actif;
+    clearInterval(this._relanceVideo);
+    if (!actif) {
+      this.session.envoyer(Uint8Array.of(T_VIDEO, 0));
+      this.recepteur?.fermer();
+      this.recepteur = null;
+      return;
+    }
+    if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage); await this.recepteur.demarrer(); }
+    this._envoyerDemandeVideo();
+    this._relanceVideo = setInterval(() => {
+      if (!this._videoVoulu || this.recepteur?.recues > 0) { clearInterval(this._relanceVideo); return; }
+      this._envoyerDemandeVideo();
+    }, 3000);
+  }
+
+  _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1)); }
 
   /** Dit « je suis là » au téléphone jusqu'à ce qu'il réponde (il peut arriver avant ou après nous). */
   _direBonjour() {
@@ -77,6 +104,9 @@ export class TransportRelais extends Transport {
   async deconnecter() {
     this._voulu = false;
     clearInterval(this._accueil);
+    clearInterval(this._relanceVideo);
+    this.recepteur?.fermer();
+    this.recepteur = null;
     this.session.fermer();
     this._changerEtat('deconnecte');
   }

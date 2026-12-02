@@ -5,7 +5,8 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, ETAT_RELAIS } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, ETAT_RELAIS } from './relais-regles.js';
+import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 
 const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie (la liaison ne suit pas)
@@ -28,6 +29,7 @@ export class Relais extends EventTarget {
     this._ecouteTrame = null;
     this._ecouteEtat = null;
     this._transport = null;
+    this.emetteur = null;
   }
 
   /** Se connecte au relais avec ce code et attend le PC. */
@@ -64,6 +66,7 @@ export class Relais extends EventTarget {
     this._arreterRover(3);
     this._retirerEcouteurs();
     clearInterval(this._minuterie);
+    this.emetteur?.arreter();
     this.etat = 'attente';
     this._signaler('Liaison avec le relais perdue : rover arrêté, reconnexion…');
   }
@@ -76,6 +79,7 @@ export class Relais extends EventTarget {
 
   _depuisPoste(trame) {
     if (this.etat !== 'actif') { this.etat = 'actif'; this._signaler('PC connecté : il pilote le rover.'); }
+    if (trame[0] === T_VIDEO) { this._video(trame[1] === 1); return; }
     if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
     this.recues++;
     if (!autoriserVersRover(trame)) {
@@ -89,6 +93,17 @@ export class Relais extends EventTarget {
     if (!t?.connecte) { this._direEtatRover(); return; }
     t.envoyer(trame);
     this.transmises++;
+  }
+
+  /** Le PC demande (ou n'a plus besoin de) la caméra du téléphone. */
+  _video(actif) {
+    if (actif) {
+      if (!this.emetteur) {
+        this.emetteur = new EmetteurVideo(this.code);
+        this.emetteur.addEventListener('journal', (ev) => this._signaler(ev.detail));
+      }
+      this.emetteur.demarrer();
+    } else this.emetteur?.arreter();
   }
 
   _versPoste(trame) {
@@ -126,6 +141,7 @@ export class Relais extends EventTarget {
     this._retirerEcouteurs();
     clearInterval(this._minuterie);
     this.etat = 'arrete';
+    this.emetteur?.fermer();
     this.session.fermer();
     this._signaler('Relais arrêté.');
   }

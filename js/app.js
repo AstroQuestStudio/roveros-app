@@ -9,6 +9,7 @@ import { TransportWs, normaliserUrlWs } from './transport-ws.js';
 import { TransportDemo, alimenterDemoJournal } from './transport-demo.js';
 import { TransportRelais } from './transport-relais.js';
 import { Relais } from './relais.js';
+import { autoriserCamera } from './relais-video.js';
 import { VERSION_APP } from './version.js';
 import { CODE_PAR_DEFAUT } from './relais-signal.js';
 import { VueCarte, formaterDistance } from './carte.js';
@@ -1935,6 +1936,7 @@ function majMenuRover() {
   const connecte = !!S.transport && S.transport.etat !== 'deconnecte';
   $('#mr-deconnecter').hidden = !connecte;
   $('#mr-relais').hidden = !(connecte && S.transport?.nom !== 'relais' && typeof RTCPeerConnection !== 'undefined');
+  $('#mr-video').hidden = !(S.transport?.nom === 'relais' && S.transport.connecte);
 }
 function fermerMenusFlottants() {
   for (const [menu, bouton] of [['#menu-rover', '#btn-liaison'], ['#menu-couches', '#btn-couches']]) {
@@ -2074,6 +2076,31 @@ const codeSaisi = (id) => {
   stocker('relais-code', v);
   return v;
 };
+// ---- retour vidéo (PC) ----
+let urlVideo = null;
+let imagesVideo = 0;
+let debutVideo = 0;
+function afficherImageVideo(blob) {
+  const img = $('#video-img');
+  const url = URL.createObjectURL(blob);
+  img.onload = () => { if (urlVideo) URL.revokeObjectURL(urlVideo); urlVideo = url; };
+  img.src = url;
+  $('#video-poste').hidden = false;
+  imagesVideo++;
+  const dt = (performance.now() - debutVideo) / 1000;
+  if (dt > 2) { $('#video-info').textContent = `${(imagesVideo / dt).toFixed(1)} img/s`; if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); } }
+}
+function basculerVideo(actif) {
+  const t = S.transport;
+  if (t?.nom !== 'relais') return;
+  imagesVideo = 0; debutVideo = performance.now();
+  t.demanderVideo(actif, afficherImageVideo);
+  if (!actif) $('#video-poste').hidden = true;
+  stocker('video-poste', actif ? '1' : '0');
+}
+$('#video-fermer').addEventListener('click', () => basculerVideo(false));
+$('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });
+
 $('#rl-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 $('#ps-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 
@@ -2082,6 +2109,7 @@ async function preparerRelais() {
   if (!S.transport?.connecte) { poserTexte($('#rl-etat'), "Connectez d'abord le téléphone au rover (Bluetooth), puis rouvrez cette fenêtre."); return; }
   relais?.arreter();
   relais = new Relais(() => S.transport);
+  autoriserCamera().then((c) => noterRelais('rl', { accordee: 'Caméra autorisée.', fictive: 'Caméra fictive (essai).', refusee: 'Caméra refusée : le PC ne verra pas la vidéo (autorisez-la dans les réglages du site).', absente: 'Aucune caméra trouvée.', indisponible: 'Caméra indisponible sur ce navigateur.' }[c]));
   relais.addEventListener('etat', (ev) => {
     const d = ev.detail;
     noterRelais('rl', d.message);
@@ -2108,7 +2136,7 @@ function connecterPoste() {
   t.addEventListener('etat', (ev) => {
     const d = ev.detail;
     noterRelais('ps', d.message);
-    if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); fermerFeuilles(); }
+    if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); fermerFeuilles(); if (lire('video-poste') !== '0') basculerVideo(true); }
     else if (d.message) poserTexte($('#ps-etat'), d.message);
   });
   utiliserTransport(t);

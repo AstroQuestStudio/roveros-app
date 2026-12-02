@@ -962,3 +962,10 @@ button.choix:active { transform: scale(0.99); }
 .champ-code input { font: 600 28px/1.2 monospace; letter-spacing: .3em; text-align: center; padding: 8px; max-width: 14em; }
 .statut-relais { min-height: 2.6em; margin: 8px 0; }
 .journal-relais { margin: 4px 0 10px; padding-left: 1.2em; font: 12px/1.35 monospace; opacity: .85; }
+
+/* Retour vidéo de la caméra du téléphone (poste de contrôle) */
+.video-poste { position: fixed; right: 12px; top: 72px; z-index: 40; width: min(38vw, 380px); background: #000; border: 1px solid rgba(255,255,255,.25); border-radius: 10px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+.video-poste[hidden] { display: none; }
+.video-poste img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #111; }
+.video-poste #video-info { position: absolute; left: 6px; bottom: 4px; font: 11px monospace; color: #fff; text-shadow: 0 0 3px #000; }
+.video-poste #video-fermer { position: absolute; right: 4px; top: 2px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; font-size: 18px; line-height: 1; cursor: pointer; }

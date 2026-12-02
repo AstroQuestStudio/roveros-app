@@ -27,6 +27,12 @@ export function sujetsSecours(hash, role) {
   return role === 'telephone' ? { emission: `${base}/tel`, reception: `${base}/pc` } : { emission: `${base}/pc`, reception: `${base}/tel` };
 }
 
+/** Sujets du retour vidéo (connexion séparée de celle des commandes) : le téléphone publie « video », le poste l'écoute. */
+export function sujetsVideo(hash, role) {
+  const base = `roveros/v1/${hash}`;
+  return role === 'telephone' ? { emission: `${base}/video`, reception: `${base}/videoctl` } : { emission: `${base}/videoctl`, reception: `${base}/video` };
+}
+
 export class SessionDouble extends SessionRtc {
   constructor({ role = 'telephone', internet = true, secoursSeul = SECOURS_SEUL } = {}) {
     super({ internet });
