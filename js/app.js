@@ -585,9 +585,9 @@ function surEtat(e) {
   if (e.rssi) poserDonnee($('#liaison-signal'), 'barres', barresSignal(e.rssi));
   majBatterieEntete(e, etatTension);
   // Batterie qui s'effondre en plein turbo : on le coupe (la carte moteurs décroche : « roue bloquée »)
-  if (PREF.vitesse > 1.0 && e.tension > 3 && e.tension < TENSION_TURBO_MIN - 0.2) {
+  if (PREF.vitesse > 1.0 && e.tension > 3 && e.tension < TENSION_TURBO_COUPE) {
     S.tBatFaible = S.tBatFaible ?? performance.now();
-    if (performance.now() - S.tBatFaible > 1500) { S.tBatFaible = null; afficherToast('err', `Batterie faible (${e.tension.toFixed(1).replace('.', ',')} V) : Turbo coupé.`); regleVitesse(1.0); }
+    if (performance.now() - S.tBatFaible > 2000) { S.tBatFaible = null; afficherToast('err', `Batterie faible (${e.tension.toFixed(1).replace('.', ',')} V) : Turbo coupé.`); regleVitesse(1.0); }
   } else S.tBatFaible = null;
   const nomMode = e.comportement === 0 && !carte.chemin.length ? 'Manuel' : (S.modes[e.comportement] ? libelleMode(S.modes[e.comportement]) : e.comportement === 0 ? 'En route' : `Mode ${e.comportement}`);
   const jeton = $('#info-mode');
@@ -1355,7 +1355,8 @@ function gererTurbo(avant, apres) {
   setTimeout(() => envoyerTexte('params', { silencieux: true }), 300);
 }
 /** Au-dessus de 1 m/s (turbo) les moteurs tirent à pleine puissance : sur des batteries faibles la tension s'effondre et la carte moteurs décroche. */
-const TENSION_TURBO_MIN = 6.9;
+const TENSION_TURBO_MIN = 6.5; // au choix du turbo, rail au repos (le firmware réduit déjà la puissance quand le rail chute sous charge)
+const TENSION_TURBO_COUPE = 5.4; // coupure automatique : rail sous 5,4 V pendant 2 s (le firmware n'y arrive pas)
 function tensionAssezHaute() {
   const t = S.etat?.tension;
   return !(t > 3 && t < TENSION_TURBO_MIN);
