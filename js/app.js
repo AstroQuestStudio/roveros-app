@@ -1516,9 +1516,9 @@ function majSecurites() {
   const sw = $('#sw-securites');
   const coupees = etat === 'coupees' || etat === 'partielles';
   const pilule = $('#btn-secu-rapide');
-  pilule.hidden = !connecte || etat === 'inconnu' || etat === 'absent';
-  pilule.dataset.etat = coupees ? 'off' : 'on';
-  pilule.replaceChildren('🛡', Object.assign(document.createElement('small'), { textContent: coupees ? 'OFF' : 'ON' }));
+  pilule.hidden = !connecte || etat === 'absent';
+  pilule.dataset.etat = coupees ? 'off' : etat === 'inconnu' ? 'inconnu' : 'on';
+  pilule.replaceChildren('🛡', Object.assign(document.createElement('small'), { textContent: coupees ? 'OFF' : etat === 'inconnu' ? '?' : 'ON' }));
   $('#cran-rapide').hidden = !(S.transport?.nom === 'relais' && connecte);
   $('#btn-video').hidden = !(S.transport?.nom === 'relais' && connecte);
   sw.setAttribute('aria-checked', String(!coupees));
@@ -1581,6 +1581,20 @@ function basculerSecurites(actives) {
   S.securitesEnCours = true;
   majSecurites();
   for (const nom of ['reflexe', 'carte_on']) envoyerTexte(`param ${nom} ${v}`, { silencieux: true });
+  // Les autres refus : le pare-chocs virtuel (qui recule et marque un obstacle sur la carte) et la détection de contact lent.
+  // OFF les coupe aussi ; ON remet les valeurs d'avant (relevées avant la coupure, sinon celles d'usine).
+  const usine = { choc_seuil: 0.12, surcharge: 1.4 };
+  const coupe = { choc_seuil: 2, surcharge: 10 };
+  if (!actives) {
+    const avant = {};
+    for (const nom of Object.keys(coupe)) { const x = reglages.params.get(nom)?.valeur; avant[nom] = typeof x === 'number' && x < coupe[nom] ? x : usine[nom]; }
+    stocker('secu_avant', JSON.stringify(avant));
+    for (const [nom, val] of Object.entries(coupe)) envoyerTexte(`param ${nom} ${val}`, { silencieux: true });
+  } else {
+    let avant = usine;
+    try { avant = { ...usine, ...JSON.parse(lire('secu_avant') ?? '{}') }; } catch { /* valeurs d'usine */ }
+    for (const nom of Object.keys(coupe)) envoyerTexte(`param ${nom} ${avant[nom]}`, { silencieux: true });
+  }
   setTimeout(() => envoyerTexte('params', { silencieux: true }), 250); // on relit l'état réel, on ne le suppose pas
   clearTimeout(minuterieSecurites);
   minuterieSecurites = setTimeout(() => {

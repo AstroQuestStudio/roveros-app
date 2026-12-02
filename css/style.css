@@ -996,3 +996,4 @@ body.relais-leger #vue-pilotage .carte-zone, body.relais-leger .etat-bloc { visi
 .rangee-hud > button { pointer-events: auto; }
 .btn-camera { border-color: #60a5fa; }
 .btn-camera[data-etat="off"] { border-color: #6b7280; opacity: .75; }
+.bouclier-secu[data-etat="inconnu"] { border-color: #9ca3af; } .bouclier-secu[data-etat="inconnu"] small { background: #6b7280; }
