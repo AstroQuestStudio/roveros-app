@@ -23,8 +23,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div id="video-poste" class="video-poste" hidden><img id="video-img" alt="Caméra du téléphone"><span id="video-info"></span><button type="button" id="video-fermer" aria-label="Fermer la vidéo">×</button></div>
-  <div id="bandeau-maj" class="bandeau-maj" role="status" hidden><span>Une nouvelle version est prête.</span> <button type="button" class="bouton plein" id="maj-recharger">Recharger</button></div>
+    <div id="bandeau-maj" class="bandeau-maj" role="status" hidden><span>Une nouvelle version est prête.</span> <button type="button" class="bouton plein" id="maj-recharger">Recharger</button></div>
 <div id="app" data-vue="pilotage" data-menu="ouvert">
 
   <!-- ===== Menu latéral (paysage) : repliable avec « ===== -->
@@ -105,6 +104,16 @@
 
     <!-- ===== Pilotage et Carte : la carte plein écran, tout le reste flotte par-dessus ===== -->
     <section id="vue-pilotage" class="vue actif" aria-label="Pilotage">
+      <!-- Retour vidéo de la caméra du téléphone (poste de contrôle) : plein écran, la carte passe en miniature -->
+      <div id="video-poste" class="video-poste" hidden>
+        <canvas id="video-canvas" aria-label="Caméra du téléphone posé sur le rover"></canvas>
+        <div class="video-outils">
+          <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
+          <button type="button" id="video-miroir" title="Image en miroir" aria-label="Miroir">⇋</button>
+          <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
+        </div>
+        <span id="video-info"></span>
+      </div>
       <div class="carte-zone">
         <canvas id="carte" aria-label="Carte en direct. Touchez un point pour y envoyer le rover."></canvas>
         <div class="carte-vide" id="carte-vide">

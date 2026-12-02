@@ -963,9 +963,11 @@ button.choix:active { transform: scale(0.99); }
 .statut-relais { min-height: 2.6em; margin: 8px 0; }
 .journal-relais { margin: 4px 0 10px; padding-left: 1.2em; font: 12px/1.35 monospace; opacity: .85; }
 
-/* Retour vidéo de la caméra du téléphone (poste de contrôle) */
-.video-poste { position: fixed; right: 12px; top: 72px; z-index: 40; width: min(38vw, 380px); background: #000; border: 1px solid rgba(255,255,255,.25); border-radius: 10px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+/* Retour vidéo du téléphone (poste de contrôle) : plein écran derrière les commandes, la carte devient une miniature */
+.video-poste { position: absolute; inset: 0; z-index: 0; background: #000; }
 .video-poste[hidden] { display: none; }
-.video-poste img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #111; }
-.video-poste #video-info { position: absolute; left: 6px; bottom: 4px; font: 11px monospace; color: #fff; text-shadow: 0 0 3px #000; }
-.video-poste #video-fermer { position: absolute; right: 4px; top: 2px; background: rgba(0,0,0,.55); color: #fff; border: 0; border-radius: 50%; width: 26px; height: 26px; font-size: 18px; line-height: 1; cursor: pointer; }
+.video-poste canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.video-poste .video-outils { position: absolute; left: 12px; top: 136px; z-index: 6; display: flex; flex-direction: column; gap: 8px; }
+.video-poste .video-outils button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.55); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+.video-poste #video-info { position: absolute; left: 12px; bottom: 6px; font: 11px monospace; color: #fff; text-shadow: 0 0 3px #000; z-index: 6; }
+#vue-pilotage.avec-video .carte-zone { inset: auto; top: 84px; right: 12px; width: min(32vw, 320px); height: min(26vh, 220px); z-index: 4; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 6px 24px rgba(0,0,0,.5); }

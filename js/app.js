@@ -2076,29 +2076,52 @@ const codeSaisi = (id) => {
   stocker('relais-code', v);
   return v;
 };
-// ---- retour vidéo (PC) ----
-let urlVideo = null;
+// ---- retour vidéo (PC) : plein écran, carte en miniature ; rotation et miroir réglables (téléphone posé de travers) ----
 let imagesVideo = 0;
 let debutVideo = 0;
+let occupeVideo = false;
+const reglageVideo = () => ({ rot: (Number(lire('video-rot')) || 0) % 360, miroir: lire('video-miroir') === '1' });
+function dessinerVideo(bmp) {
+  const cv = $('#video-canvas');
+  const { rot, miroir } = reglageVideo();
+  const quart = rot % 180 !== 0;
+  cv.width = quart ? bmp.height : bmp.width;
+  cv.height = quart ? bmp.width : bmp.height;
+  const ctx = cv.getContext('2d');
+  ctx.save();
+  ctx.translate(cv.width / 2, cv.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  if (miroir) ctx.scale(-1, 1);
+  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  ctx.restore();
+  bmp.close?.();
+}
+function montrerVideo(visible) {
+  $('#video-poste').hidden = !visible;
+  $('#vue-pilotage').classList.toggle('avec-video', visible);
+}
 function afficherImageVideo(blob) {
-  const img = $('#video-img');
-  const url = URL.createObjectURL(blob);
-  img.onload = () => { if (urlVideo) URL.revokeObjectURL(urlVideo); urlVideo = url; };
-  img.src = url;
-  $('#video-poste').hidden = false;
-  imagesVideo++;
-  const dt = (performance.now() - debutVideo) / 1000;
-  if (dt > 2) { $('#video-info').textContent = `${(imagesVideo / dt).toFixed(1)} img/s`; if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); } }
+  if (occupeVideo) return; // on saute une image plutôt que de prendre du retard
+  occupeVideo = true;
+  createImageBitmap(blob).then((bmp) => {
+    dessinerVideo(bmp);
+    if ($('#video-poste').hidden) montrerVideo(true);
+    imagesVideo++;
+    const dt = (performance.now() - debutVideo) / 1000;
+    if (dt > 2) { $('#video-info').textContent = `${(imagesVideo / dt).toFixed(1)} img/s`; if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); } }
+  }).catch(() => {}).finally(() => { occupeVideo = false; });
 }
 function basculerVideo(actif) {
   const t = S.transport;
   if (t?.nom !== 'relais') return;
   imagesVideo = 0; debutVideo = performance.now();
   t.demanderVideo(actif, afficherImageVideo);
-  if (!actif) $('#video-poste').hidden = true;
+  if (!actif) montrerVideo(false);
   stocker('video-poste', actif ? '1' : '0');
 }
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
+$('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
+$('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reglageVideo().miroir ? '0' : '1'); });
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });
 
 $('#rl-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
