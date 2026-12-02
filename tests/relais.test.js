@@ -32,7 +32,8 @@ test('règles : pilotage permis, mise à jour du firmware et commandes dangereus
   assert.ok(autoriserVersRover(encoderPing(3)));
   assert.ok(autoriserVersRover(encoderEcho(Uint8Array.of(1, 2))));
   for (const ok of ['infos', 'materiel', 'journal', 'params', 'mode explorer', 'mode demo', 'liaison']) assert.ok(autoriserVersRover(encoderTexte(ok)), ok);
-  for (const non of ['bootsel', 'maj', 'maj debut', 'redemarrer', 'nom PIRATE', 'veille', 'params sauver', 'params usine', '  BOOTSEL']) assert.ok(!autoriserVersRover(encoderTexte(non)), non);
+  for (const non of ['bootsel', 'maj', 'maj debut', '  BOOTSEL']) assert.ok(!autoriserVersRover(encoderTexte(non)), non);
+  for (const ok of ['redemarrer', 'nom ROVER', 'veille', 'params sauver', 'param pwm_max 3600']) assert.ok(autoriserVersRover(encoderTexte(ok)), ok); // seule la mise à jour du firmware est bloquée
   assert.ok(!autoriserVersRover(encoderMajDebut(1000, 0x1234)));
   assert.ok(!autoriserVersRover(encoderMajBloc(0, Uint8Array.of(1, 2, 3))));
   assert.ok(!autoriserVersRover(Uint8Array.of(0x22)));

@@ -10,10 +10,12 @@ export const T_RELAIS = 0xf0;
 export const T_HELLO = 0xf1;
 /** Demande de vidéo (poste -> téléphone) : [0xF2, 1] démarre la caméra du téléphone, [0xF2, 0] l'arrête. */
 export const T_VIDEO = 0xf2;
+/** Info vidéo (téléphone -> poste) : [0xF3, texte UTF-8] = nom de la caméra en service. [0xF2, 2] (poste -> téléphone) = caméra suivante. */
+export const T_VIDEO_INFO = 0xf3;
 export const ETAT_RELAIS = { ROVER_CONNECTE: 1, ROVER_ABSENT: 2, ARRET_SILENCE: 3 };
 
-/** Commandes texte refusées à distance : elles changent ou coupent le rover (mise à jour du firmware, redémarrage, nom). */
-const TEXTES_INTERDITS = /^\s*(bootsel|maj|redemarrer|nom|veille|params\s+(sauver|usine))\b/i;
+/** Commandes texte refusées à distance : la mise à jour du firmware (un faux pas peut rendre le rover inutilisable). */
+const TEXTES_INTERDITS = /^\s*(bootsel|maj)\b/i; // seuls la mise à jour du firmware est bloquée (sécurité : pas un sujet ici)
 
 /**
  * Le poste de contrôle peut-il envoyer cette trame au rover ? Autorisé : pilotage (MANETTE, STOP, URGENCE, ALLER),

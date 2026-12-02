@@ -6,7 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, ETAT_RELAIS } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 
 export class TransportRelais extends Transport {
@@ -59,7 +59,7 @@ export class TransportRelais extends Transport {
       this.recepteur = null;
       return;
     }
-    if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage); await this.recepteur.demarrer(); }
+    if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage, this.session.dernierRelais); await this.recepteur.demarrer(); }
     this._envoyerDemandeVideo();
     this._relanceVideo = setInterval(() => {
       if (!this._videoVoulu || this.recepteur?.recues > 0) { clearInterval(this._relanceVideo); return; }
@@ -67,7 +67,10 @@ export class TransportRelais extends Transport {
     }, 3000);
   }
 
-  _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1)); }
+  /** Demande au téléphone de passer à la caméra suivante (grand-angle, etc.). */
+  changerCamera() { this.session.envoyer(Uint8Array.of(T_VIDEO, 2)); }
+
+  _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1, this.recepteur?.indiceRelais ?? 0)); }
 
   /** Dit « je suis là » au téléphone jusqu'à ce qu'il réponde (il peut arriver avant ou après nous). */
   _direBonjour() {
@@ -83,6 +86,7 @@ export class TransportRelais extends Transport {
   }
 
   _depuisTelephone(trame) {
+    if (trame[0] === T_VIDEO_INFO) { this.dispatchEvent(new CustomEvent('videoinfo', { detail: new TextDecoder().decode(trame.subarray(1)) })); return; }
     if (trame[0] === T_RELAIS) {
       this._vuTelephone = true;
       const e = trame[1];

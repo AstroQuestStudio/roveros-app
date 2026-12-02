@@ -4,13 +4,15 @@ import { commandesVitesse, rotationPour, limiterVitesse, CRANS, VITESSE_MIN, VIT
 
 test('vitesse : les crans lent / normal / rapide / max restent dans les bornes proposées', () => {
   for (const v of Object.values(CRANS)) assert.ok(v >= VITESSE_MIN && v <= VITESSE_MAX);
-  assert.equal(limiterVitesse(5), 1);
+  assert.equal(limiterVitesse(5), 1.2, 'le plafond est le cran turbo');
   assert.equal(limiterVitesse(0.01), 0.15);
 });
 
-test('vitesse : la rotation suit de 1,5 à 4 rad/s', () => {
+test('vitesse : la rotation suit de 1,5 à 4 rad/s, et 4,5 en turbo', () => {
   assert.equal(rotationPour(0.15), 1.5);
   assert.equal(rotationPour(1), 4);
+  assert.equal(rotationPour(1.2), 4.5);
+  assert.equal(CRANS.turbo, 1.2);
   assert.ok(rotationPour(0.4) > 1.5 && rotationPour(0.4) < rotationPour(0.7));
 });
 

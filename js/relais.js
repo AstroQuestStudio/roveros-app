@@ -5,7 +5,7 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, ETAT_RELAIS } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 
@@ -79,7 +79,7 @@ export class Relais extends EventTarget {
 
   _depuisPoste(trame) {
     if (this.etat !== 'actif') { this.etat = 'actif'; this._signaler('PC connecté : il pilote le rover.'); }
-    if (trame[0] === T_VIDEO) { this._video(trame[1] === 1); return; }
+    if (trame[0] === T_VIDEO) { if (trame[1] === 2) this.emetteur?.suivante(); else this._video(trame[1] === 1, trame[2] ?? 0); return; }
     if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
     this.recues++;
     if (!autoriserVersRover(trame)) {
@@ -96,11 +96,13 @@ export class Relais extends EventTarget {
   }
 
   /** Le PC demande (ou n'a plus besoin de) la caméra du téléphone. */
-  _video(actif) {
+  _video(actif, indiceRelais = 0) {
     if (actif) {
+      if (this.emetteur && this.emetteur.indiceRelais !== indiceRelais) { this.emetteur.fermer(); this.emetteur = null; } // le poste a changé de relais
       if (!this.emetteur) {
-        this.emetteur = new EmetteurVideo(this.code);
+        this.emetteur = new EmetteurVideo(this.code, indiceRelais);
         this.emetteur.addEventListener('journal', (ev) => this._signaler(ev.detail));
+        this.emetteur.addEventListener('info', (ev) => this.session.envoyer(Uint8Array.from([T_VIDEO_INFO, ...new TextEncoder().encode(ev.detail).slice(0, 80)])));
       }
       this.emetteur.demarrer();
     } else this.emetteur?.arreter();

@@ -1336,8 +1336,22 @@ function envoyerVitesse(maintenant = false) {
   const envoyer = () => { for (const c of commandesVitesse(PREF.vitesse)) envoyerTexte(c, { silencieux: true }); };
   if (maintenant) envoyer(); else envoiVitesse = setTimeout(envoyer, 250);
 }
+/** Turbo : moteurs à pleine puissance (pwm_max 3600). En quittant le turbo, on remet la puissance d'avant. */
+function gererTurbo(avant, apres) {
+  if (!S.transport?.connecte) return;
+  if (apres > 1.0 && !(avant > 1.0)) {
+    const actuel = lirePwmMax(reglages.params);
+    if (actuel !== null && actuel < 3600) stocker('pwm_avant_turbo', String(actuel));
+    envoyerTexte(commandePwmMax(3600), { silencieux: true });
+  } else if (avant > 1.0 && !(apres > 1.0)) {
+    envoyerTexte(commandePwmMax(Number(lire('pwm_avant_turbo')) || 2750), { silencieux: true });
+  } else return;
+  setTimeout(() => envoyerTexte('params', { silencieux: true }), 300);
+}
 function regleVitesse(v, envoyer = true) {
+  const avant = PREF.vitesse;
   v = limiterVitesse(v);
+  if (envoyer) gererTurbo(avant, v);
   PREF.vitesse = v; stocker('vitesse_ms', String(v));
   $('#vitesse').value = v;
   poserTexte($('#vitesse-val'), texteVitesse(v));
@@ -2062,6 +2076,7 @@ const dlgPoste = $('#dlg-poste');
 let relais = null;
 let transportPoste = null;
 let dernierMsgRelais = '';
+window.__dbg = { get relais() { return relais; }, get poste() { return transportPoste; } }; // aide au diagnostic (console)
 const journalRelais = { rl: [], ps: [] };
 function noterRelais(prefixe, texte) {
   if (!texte) return;
@@ -2077,6 +2092,7 @@ const codeSaisi = (id) => {
   return v;
 };
 // ---- retour vidéo (PC) : plein écran, carte en miniature ; rotation et miroir réglables (téléphone posé de travers) ----
+let infoCamera = '';
 let imagesVideo = 0;
 let debutVideo = 0;
 let occupeVideo = false;
@@ -2108,7 +2124,7 @@ function afficherImageVideo(blob) {
     if ($('#video-poste').hidden) montrerVideo(true);
     imagesVideo++;
     const dt = (performance.now() - debutVideo) / 1000;
-    if (dt > 2) { $('#video-info').textContent = `${(imagesVideo / dt).toFixed(1)} img/s`; if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); } }
+    if (dt > 2) { $('#video-info').textContent = `${(imagesVideo / dt).toFixed(1)} img/s ${infoCamera}`; if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); } }
   }).catch(() => {}).finally(() => { occupeVideo = false; });
 }
 function basculerVideo(actif) {
@@ -2121,6 +2137,7 @@ function basculerVideo(actif) {
 }
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
 $('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
+$('#video-camera').addEventListener('click', () => S.transport?.changerCamera?.());
 $('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reglageVideo().miroir ? '0' : '1'); });
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });
 
@@ -2156,6 +2173,7 @@ function connecterPoste() {
   const t = new TransportRelais();
   transportPoste?.deconnecter();
   transportPoste = t;
+  t.addEventListener('videoinfo', (ev) => { infoCamera = ev.detail; });
   t.addEventListener('etat', (ev) => {
     const d = ev.detail;
     noterRelais('ps', d.message);

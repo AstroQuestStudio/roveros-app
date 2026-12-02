@@ -109,6 +109,7 @@
         <canvas id="video-canvas" aria-label="Caméra du téléphone posé sur le rover"></canvas>
         <div class="video-outils">
           <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
+          <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
           <button type="button" id="video-miroir" title="Image en miroir" aria-label="Miroir">⇋</button>
           <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
         </div>
@@ -238,6 +239,7 @@
           <button type="button" data-v="0.4" class="actif"><span>Normal</span><small>0,4</small></button>
           <button type="button" data-v="0.7"><span>Rapide</span><small>0,7</small></button>
           <button type="button" data-v="1"><span>Max</span><small>1 m/s</small></button>
+          <button type="button" data-v="1.2"><span>Turbo</span><small>1,2 m/s</small></button>
         </div>
         <div class="deck-commandes">
           <button type="button" class="interrupteur interrupteur-compact" role="switch" aria-checked="true" id="sw-securites" disabled>
@@ -478,7 +480,7 @@
         <h2>Vitesse maximale</h2>
         <label class="reglage-ligne premier">
           <span>Vitesse du rover <output id="vitesse-val" class="chiffres">0,40 m/s</output></span>
-          <input id="vitesse" type="range" min="0.15" max="1" step="0.05" value="0.4" aria-label="Vitesse maximale en mètres par seconde">
+          <input id="vitesse" type="range" min="0.15" max="1.2" step="0.05" value="0.4" aria-label="Vitesse maximale en mètres par seconde">
         </label>
         <p class="aide">Règle la vitesse maximale et la rotation du rover (comme pour une voiture radiocommandée). Plus fin : cherchez <em>v_max</em>, <em>v_rapide</em>, <em>w_max</em> et <em>v_aveugle_man</em> (vitesse maximale vers un côté que la tête ne regarde pas, sécurités actives) dans les paramètres plus bas.</p>
 
