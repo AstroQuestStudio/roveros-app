@@ -2093,44 +2093,64 @@ const codeSaisi = (id) => {
 };
 // ---- retour vidéo (PC) : plein écran, carte en miniature ; rotation et miroir réglables (téléphone posé de travers) ----
 let infoCamera = '';
+let octetsVideo = 0;
+let fpsVideo = 30;
 let imagesVideo = 0;
 let debutVideo = 0;
 let occupeVideo = false;
 const reglageVideo = () => ({ rot: (Number(lire('video-rot')) || 0) % 360, miroir: lire('video-miroir') === '1' });
-function dessinerVideo(bmp) {
+function dessinerVideo(image) {
   const cv = $('#video-canvas');
   const { rot, miroir } = reglageVideo();
+  const l = image.displayWidth ?? image.width; // VideoFrame (H.264) ou ImageBitmap (JPEG)
+  const h = image.displayHeight ?? image.height;
   const quart = rot % 180 !== 0;
-  cv.width = quart ? bmp.height : bmp.width;
-  cv.height = quart ? bmp.width : bmp.height;
+  const cl = quart ? h : l;
+  const ch = quart ? l : h;
+  if (cv.width !== cl || cv.height !== ch) { cv.width = cl; cv.height = ch; }
   const ctx = cv.getContext('2d');
   ctx.save();
-  ctx.translate(cv.width / 2, cv.height / 2);
+  ctx.translate(cl / 2, ch / 2);
   ctx.rotate((rot * Math.PI) / 180);
   if (miroir) ctx.scale(-1, 1);
-  ctx.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
+  ctx.drawImage(image, -l / 2, -h / 2);
   ctx.restore();
-  bmp.close?.();
+  image.close?.();
 }
 function montrerVideo(visible) {
   $('#video-poste').hidden = !visible;
   $('#vue-pilotage').classList.toggle('avec-video', visible);
 }
-function afficherImageVideo(blob) {
-  if (occupeVideo) return; // on saute une image plutôt que de prendre du retard
-  occupeVideo = true;
-  createImageBitmap(blob).then((bmp) => {
-    dessinerVideo(bmp);
-    if ($('#video-poste').hidden) montrerVideo(true);
-    imagesVideo++;
-    const dt = (performance.now() - debutVideo) / 1000;
-    if (dt > 2) { $('#video-info').textContent = `${(imagesVideo / dt).toFixed(1)} img/s ${infoCamera}`; if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); } }
-  }).catch(() => {}).finally(() => { occupeVideo = false; });
+function compterImageVideo() {
+  imagesVideo++;
+  const dt = (performance.now() - debutVideo) / 1000;
+  if (dt > 2) {
+    const r = S.transport?.recepteur;
+    const kbps = r ? Math.round(((r.octets - octetsVideo) * 8) / 1000 / dt) : 0;
+    $('#video-info').textContent = `${(imagesVideo / dt).toFixed(0)} img/s · ${(kbps / 1000).toFixed(1)} Mbit/s · ${r?.mode ?? ''} ${infoCamera}`;
+    if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); octetsVideo = r?.octets ?? 0; }
+  }
+}
+function afficherImageVideo(image) {
+  if (image instanceof Blob) { // JPEG (secours)
+    if (occupeVideo) return; // on saute une image plutôt que de prendre du retard
+    occupeVideo = true;
+    createImageBitmap(image).then((bmp) => {
+      dessinerVideo(bmp);
+      if ($('#video-poste').hidden) montrerVideo(true);
+      compterImageVideo();
+    }).catch(() => {}).finally(() => { occupeVideo = false; });
+    return;
+  }
+  // H.264 : on dessine tout de suite le VideoFrame (le décodeur en livre au rythme de la caméra)
+  dessinerVideo(image);
+  if ($('#video-poste').hidden) montrerVideo(true);
+  compterImageVideo();
 }
 function basculerVideo(actif) {
   const t = S.transport;
   if (t?.nom !== 'relais') return;
-  imagesVideo = 0; debutVideo = performance.now();
+  imagesVideo = 0; debutVideo = performance.now(); octetsVideo = 0;
   t.demanderVideo(actif, afficherImageVideo);
   if (!actif) montrerVideo(false);
   stocker('video-poste', actif ? '1' : '0');
@@ -2138,6 +2158,7 @@ function basculerVideo(actif) {
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
 $('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
 $('#video-camera').addEventListener('click', () => S.transport?.changerCamera?.());
+$('#video-fps').addEventListener('click', () => { fpsVideo = fpsVideo >= 60 ? 30 : 60; $('#video-fps').textContent = fpsVideo >= 60 ? '30' : '60'; S.transport?.reglerFps?.(fpsVideo); });
 $('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reglageVideo().miroir ? '0' : '1'); });
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });
 

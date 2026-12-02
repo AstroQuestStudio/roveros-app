@@ -59,13 +59,16 @@ export class TransportRelais extends Transport {
       this.recepteur = null;
       return;
     }
-    if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage, this.session.dernierRelais); await this.recepteur.demarrer(); }
+    if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage, this.session.relaisPourVideo(), () => this.session.envoyer(Uint8Array.of(T_VIDEO, 3))); await this.recepteur.demarrer(); }
     this._envoyerDemandeVideo();
     this._relanceVideo = setInterval(() => {
       if (!this._videoVoulu || this.recepteur?.recues > 0) { clearInterval(this._relanceVideo); return; }
       this._envoyerDemandeVideo();
     }, 3000);
   }
+
+  /** Cadence de la vidéo : 30 ou 60 images par seconde. */
+  reglerFps(fps) { this.session.envoyer(Uint8Array.of(T_VIDEO, 4, fps >= 60 ? 60 : 30)); }
 
   /** Demande au téléphone de passer à la caméra suivante (grand-angle, etc.). */
   changerCamera() { this.session.envoyer(Uint8Array.of(T_VIDEO, 2)); }

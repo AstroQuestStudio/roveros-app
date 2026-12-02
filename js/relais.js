@@ -79,7 +79,7 @@ export class Relais extends EventTarget {
 
   _depuisPoste(trame) {
     if (this.etat !== 'actif') { this.etat = 'actif'; this._signaler('PC connecté : il pilote le rover.'); }
-    if (trame[0] === T_VIDEO) { if (trame[1] === 2) this.emetteur?.suivante(); else this._video(trame[1] === 1, trame[2] ?? 0); return; }
+    if (trame[0] === T_VIDEO) { this._commandeVideo(trame); return; }
     if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
     this.recues++;
     if (!autoriserVersRover(trame)) {
@@ -93,6 +93,16 @@ export class Relais extends EventTarget {
     if (!t?.connecte) { this._direEtatRover(); return; }
     t.envoyer(trame);
     this.transmises++;
+  }
+
+  /** Trame T_VIDEO du PC : [1, relais] démarre, [0] arrête, [2] caméra suivante, [3] nouvelle image clé, [4, fps] cadence 30 ou 60. */
+  _commandeVideo(trame) {
+    const code = trame[1];
+    if (code === 1) this._video(true, trame[2] ?? 0);
+    else if (code === 0) this._video(false);
+    else if (code === 2) this.emetteur?.suivante();
+    else if (code === 3) this.emetteur?.forcerCle();
+    else if (code === 4) this.emetteur?.reglerFps(trame[2] ?? 30);
   }
 
   /** Le PC demande (ou n'a plus besoin de) la caméra du téléphone. */

@@ -51,3 +51,14 @@ test('envoi : numéro de séquence en tête, faux si aucun relais n\'est ouvert'
   assert.equal(s.envoyer(Uint8Array.of(9, 9)), true);
   assert.deepEqual(vus, [[0, 2, 9, 9]]); // (le premier envoi à vide a déjà pris le numéro 1)
 });
+
+test('relais de la vidéo : HiveMQ d abord, Mosquitto ensuite, EMQX (plafonné) en dernier', () => {
+  const s = new SessionMqtt({ role: 'poste' });
+  assert.equal(s.relaisPourVideo(), 0, 'rien reçu : HiveMQ');
+  s.arrivees = [0, 50, 0];
+  assert.equal(s.relaisPourVideo(), 1, 'EMQX seulement sil est le seul à avoir livré');
+  s.arrivees = [0, 50, 20];
+  assert.equal(s.relaisPourVideo(), 2);
+  s.arrivees = [5, 50, 20];
+  assert.equal(s.relaisPourVideo(), 0);
+});
