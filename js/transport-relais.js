@@ -6,11 +6,11 @@
 
 import { Transport } from './transport.js';
 import { SessionRtc } from './relais-rtc.js';
-import { publier, ecouter, choisirOffre } from './relais-signal.js';
+import { publier, ecouter, choisirOffre, emballerReponse } from './relais-signal.js';
 import { T_RELAIS, ETAT_RELAIS } from './relais-regles.js';
 
 export class TransportRelais extends Transport {
-  constructor({ internet = false } = {}) {
+  constructor({ internet = true } = {}) {
     super('relais');
     this.session = new SessionRtc({ internet });
     this.roverPresent = false;
@@ -25,6 +25,7 @@ export class TransportRelais extends Transport {
       if (this._voulu) { this._voulu = false; this._changerEtat('deconnecte', 'Le téléphone relais a coupé la liaison'); }
     });
     this.session.addEventListener('trame', (ev) => this._depuisTelephone(ev.detail));
+    this.session.addEventListener('journal', (ev) => { if (this._voulu && this.etat !== 'connecte') this._changerEtat('connexion', ev.detail); });
   }
 
   /** Reçoit le code d'offre du téléphone ; renvoie le code de réponse à lui donner. */
@@ -54,7 +55,7 @@ export class TransportRelais extends Transport {
       try {
         this._changerEtat('connexion', 'Téléphone trouvé, appairage…');
         const reponse = await this.preparer(offre.message);
-        await publier(code, reponse);
+        await publier(code, emballerReponse(offre.message, reponse));
         setTimeout(() => {
           if (this._voulu && !this.session.ouvert) { occupe = false; this._changerEtat('connexion', `Code ${code} : l'appairage n'a pas abouti, nouvel essai…`); this._reessayer?.(); }
         }, 30000);

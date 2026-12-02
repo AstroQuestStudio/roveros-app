@@ -2085,7 +2085,7 @@ $('#ps-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 async function preparerRelais() {
   if (!S.transport?.connecte) { poserTexte($('#rl-etat'), "Connectez d'abord le téléphone au rover (Bluetooth), puis rouvrez cette fenêtre."); return; }
   relais?.arreter();
-  relais = new Relais(() => S.transport, { internet: $('#rl-internet').checked });
+  relais = new Relais(() => S.transport, { internet: !$('#rl-internet').checked });
   relais.addEventListener('etat', (ev) => {
     const d = ev.detail;
     const textes = { attente: `Code ${$('#rl-code').value} : en attente du PC…`, actif: 'Relais actif : le PC pilote le rover.', arrete: 'Relais arrêté.', prepare: '' };
@@ -2135,13 +2135,13 @@ function brancherPoste(t) {
 $('#cx-poste').addEventListener('click', ouvrirPoste);
 $('#ps-fermer').addEventListener('click', fermerFeuilles);
 $('#ps-connecter').addEventListener('click', () => {
-  const t = new TransportRelais({ internet: $('#ps-internet').checked });
+  const t = new TransportRelais({ internet: !$('#ps-internet').checked });
   brancherPoste(t);
   poserTexte($('#ps-etat'), 'Recherche du téléphone…');
   t.rejoindre(codeSaisi('#ps-code', 'relais-code'));
 });
 $('#ps-repondre').addEventListener('click', async () => {
-  const t = new TransportRelais({ internet: $('#ps-internet').checked });
+  const t = new TransportRelais({ internet: !$('#ps-internet').checked });
   try {
     $('#ps-reponse').value = await t.preparer($('#ps-offre').value);
     brancherPoste(t);

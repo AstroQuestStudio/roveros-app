@@ -6,7 +6,7 @@
 // Un seul poste à la fois : la session est celle d'un code d'appairage précis.
 
 import { SessionRtc } from './relais-rtc.js';
-import { publier, ecouter } from './relais-signal.js';
+import { publier, ecouter, reponseA } from './relais-signal.js';
 import { autoriserVersRover, VeilleurSilence, T_RELAIS, ETAT_RELAIS } from './relais-regles.js';
 import { encoderStop, T } from './protocole.js';
 
@@ -14,7 +14,7 @@ const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie 
 
 export class Relais extends EventTarget {
   /** @param {() => import('./transport.js').Transport | null} fournirTransport  le transport du rover à relayer */
-  constructor(fournirTransport, { internet = false, horloge = () => performance.now() } = {}) {
+  constructor(fournirTransport, { internet = true, horloge = () => performance.now() } = {}) {
     super();
     this.fournir = fournirTransport;
     this.horloge = horloge;
@@ -36,6 +36,7 @@ export class Relais extends EventTarget {
     const code = await this.session.proposer();
     this.etat = 'attente';
     this.session.addEventListener('ouvert', () => this._ouvrir());
+    this.session.addEventListener('journal', (ev) => this._signaler(ev.detail));
     this.session.addEventListener('ferme', () => this._fermer('Le poste de contrôle a coupé la liaison'));
     this.session.addEventListener('trame', (ev) => this._depuisPoste(ev.detail));
     this._signaler();
@@ -63,9 +64,10 @@ export class Relais extends EventTarget {
     this._arretEcoute = ecouter(code, {
       depuis: id ?? '30s',
       surMessage: (m) => {
-        if (repondu || this.etat !== 'attente' || !m.message.startsWith('RV1.r.') || m.ageS > 90) return;
+        const reponse = reponseA(offre, m.message);
+        if (repondu || this.etat !== 'attente' || !reponse || m.ageS > 90) return;
         repondu = true;
-        this.accepterReponse(m.message).then(() => this._signaler('Réponse reçue, connexion avec le PC…'))
+        this.accepterReponse(reponse).then(() => this._signaler('Réponse reçue, connexion avec le PC…'))
           .catch((e) => { repondu = false; this._signaler(`Réponse inutilisable : ${e.message}`); });
       },
       surErreur: (e) => this._signaler(`Écoute du relais de rendez-vous interrompue (${e?.message ?? e}), nouvelle tentative…`),

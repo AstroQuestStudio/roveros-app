@@ -80,3 +80,27 @@ export function choisirOffre(messages, { ageMaxS = 110, deja = new Set() } = {})
   }
   return choix;
 }
+
+/**
+ * Étiquette d'une offre (son empreinte). La réponse du PC la porte en préfixe (« @étiquette RV1.r.… ») :
+ * le téléphone n'accepte QUE la réponse faite à SON offre. Sans cela, une autre page qui écoute le même code (un essai
+ * oublié, un second PC) répondait à l'offre et prenait la liaison.
+ */
+export function etiquette(offre) {
+  // empreinte FNV-1a de TOUTE l'offre (le début d'une offre est le même pour toutes : « v=0 o=- … »)
+  let h = 0x811c9dc5;
+  for (const c of String(offre)) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+
+export function emballerReponse(offre, reponse) {
+  return `@${etiquette(offre)} ${reponse}`;
+}
+
+/** La réponse faite à `offre` (ou null si le message n'en est pas une, ou répond à une autre offre). */
+export function reponseA(offre, message) {
+  const prefixe = `@${etiquette(offre)} `;
+  if (!message.startsWith(prefixe)) return null;
+  const reponse = message.slice(prefixe.length);
+  return reponse.startsWith('RV1.r.') ? reponse : null;
+}

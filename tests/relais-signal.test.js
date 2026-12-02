@@ -1,7 +1,7 @@
 // Prise de contact du relais par code court : nom du sujet, choix de l'offre, écoute en continu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sujet, choisirOffre, ecouter, publier, CODE_PAR_DEFAUT } from '../js/relais-signal.js';
+import { sujet, choisirOffre, ecouter, publier, etiquette, emballerReponse, reponseA, CODE_PAR_DEFAUT } from '../js/relais-signal.js';
 
 test('sujet : le code 0001 par défaut, lettres et chiffres seulement', () => {
   assert.equal(CODE_PAR_DEFAUT, '0001');
@@ -59,3 +59,16 @@ test('publier : envoie le texte et rend l\'identifiant ; une réponse refusée e
 });
 
 void fluxNdjson;
+
+test('étiquette : la réponse n\'est reconnue que par l\'offre à laquelle elle répond', () => {
+  const offreA = 'RV1.o.AAAAAAAAAAAAAAAAAAAA';
+  const offreB = 'RV1.o.BBBBBBBBBBBBBBBBBBBB';
+  const rep = emballerReponse(offreA, 'RV1.r.xyz');
+  assert.notEqual(etiquette(offreA), etiquette(offreB));
+  assert.equal(etiquette(offreA), etiquette(offreA));
+  assert.notEqual(etiquette('RV1.o.mêmeDébut-1'), etiquette('RV1.o.mêmeDébut-2'), 'deux offres au même début ont des étiquettes différentes');
+  assert.equal(reponseA(offreA, rep), 'RV1.r.xyz');
+  assert.equal(reponseA(offreB, rep), null, 'une autre offre ne prend pas la réponse');
+  assert.equal(reponseA(offreA, 'RV1.r.xyz'), null, 'une réponse sans étiquette est refusée');
+  assert.equal(reponseA(offreA, `@${etiquette(offreA)} texte quelconque`), null);
+});

@@ -1,8 +1,9 @@
 // relais-rtc.js — une liaison WebRTC (canal de données) entre le téléphone relais et le poste de contrôle, appairée à la
 // main : l'offre et la réponse passent d'un appareil à l'autre sous forme de codes à copier (relais-code.js). Aucun serveur.
 //
-// Par défaut : AUCUN serveur d'aide (réseau local seulement, rien ne sort de la maison). L'option « Internet » ajoute le
-// serveur STUN public de Google (il apprend l'adresse IP publique des deux appareils).
+// Par défaut, le serveur STUN public de Google aide chaque appareil à connaître son adresse publique (il l'apprend) : c'est ce
+// qui permet une liaison même quand le réseau local cache les adresses ou isole les appareils. L'option « réseau local
+// seulement » le retire.
 //
 // Événements : « ouvert », « ferme », « trame » (detail : Uint8Array).
 
@@ -21,6 +22,16 @@ export function compterCandidats(sdp) {
     if (/ [0-9a-f-]{36}\.local /.test(l)) c.mdns++;
   }
   return c;
+}
+
+/** « 1 local (adresse masquée), 1 public » : lisible par un humain. */
+export function decrireCandidats(sdp) {
+  const c = compterCandidats(sdp);
+  const morceaux = [];
+  if (c.host) morceaux.push(`${c.host} ${c.host > 1 ? 'locaux' : 'local'}${c.mdns ? ' (adresse masquée)' : ''}`);
+  if (c.srflx) morceaux.push(`${c.srflx} public${c.srflx > 1 ? 's' : ''}`);
+  if (c.relay) morceaux.push(`${c.relay} par relais`);
+  return morceaux.join(', ') || 'aucun';
 }
 
 let autorisationReseau = null;
@@ -48,7 +59,7 @@ export async function demasquerReseau() {
 }
 
 export class SessionRtc extends EventTarget {
-  constructor({ internet = false } = {}) {
+  constructor({ internet = true } = {}) {
     super();
     this.internet = internet;
     this.pc = null;
@@ -61,8 +72,31 @@ export class SessionRtc extends EventTarget {
     this.pc = new RTCPeerConnection({ iceServers: this.internet ? [STUN_PUBLIC] : [] });
     this.pc.onconnectionstatechange = () => {
       const e = this.pc?.connectionState;
+      this._noter(`Connexion : ${e}`);
       if (e === 'failed' || e === 'closed' || e === 'disconnected') this._fermerCanal();
     };
+    this.pc.oniceconnectionstatechange = () => this._noter(`Recherche d'un chemin entre les appareils : ${this.pc?.iceConnectionState}`);
+    this.pc.onicecandidateerror = (ev) => {
+      if (ev.errorCode >= 700 && ev.errorCode < 800) return; // serveur d'aide injoignable : sans gravité (le réseau local reste possible)
+      this._noter(`Erreur de candidat ${ev.errorCode ?? ''} ${ev.errorText ?? ''}`.trim());
+    };
+  }
+
+  _noter(texte) { this.dispatchEvent(new CustomEvent('journal', { detail: texte })); }
+
+  /** Après la description du pair : résumé de ses candidats, et diagnostic si rien ne s'ouvre en 20 s. */
+  _surveillerAppairage() {
+    const distants = this.pc.remoteDescription?.sdp ?? '';
+    this._noter(`Candidats du pair : ${decrireCandidats(distants)}. Les miens : ${decrireCandidats(this.pc.localDescription?.sdp ?? '')}.`);
+    clearTimeout(this._diag);
+    this._diag = setTimeout(() => {
+      if (this.ouvert || !this.pc) return;
+      const moi = compterCandidats(this.pc.localDescription?.sdp ?? '');
+      const lui = compterCandidats(distants);
+      let cause = 'Les appareils ne peuvent pas se parler directement : le Wi-Fi les isole probablement (réseau d\'entreprise ou d\'invités).';
+      if ((moi.mdns && !moi.srflx) || (lui.mdns && !lui.srflx)) cause = 'Une adresse est masquée et sans adresse publique de secours : autorisez le micro sur les DEUX appareils et réessayez.';
+      this._noter(`Aucune liaison après 20 s (état : ${this.pc.iceConnectionState}). ${cause}`);
+    }, 20000);
   }
 
   _brancherCanal(canal) {
@@ -108,6 +142,7 @@ export class SessionRtc extends EventTarget {
     const d = await decoderCode(code);
     if (d.type !== 'answer') throw new Error("C'est le code d'une offre : il faut le code de réponse du poste de contrôle");
     await this.pc.setRemoteDescription(d);
+    this._surveillerAppairage();
   }
 
   /** Côté poste de contrôle : reçoit le code de l'offre, renvoie le code de la réponse. */
@@ -121,6 +156,7 @@ export class SessionRtc extends EventTarget {
     await this.pc.setLocalDescription(await this.pc.createAnswer());
     await this._attendreCandidats();
     this.candidats = compterCandidats(this.pc.localDescription.sdp);
+    this._surveillerAppairage();
     return encoderCode(this.pc.localDescription);
   }
 
@@ -138,6 +174,7 @@ export class SessionRtc extends EventTarget {
     this.ouvert = false;
     try { this.canal?.close(); } catch { /* déjà fermé */ }
     try { this.pc?.close(); } catch { /* déjà fermé */ }
+    clearTimeout(this._diag);
     this.canal = null;
     this.pc = null;
     if (etaitOuvert) this.dispatchEvent(new CustomEvent('ferme'));
