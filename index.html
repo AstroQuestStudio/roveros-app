@@ -615,7 +615,51 @@
       <span class="choix-ico" data-icone="demo"></span>
       <span class="choix-textes"><strong>Démo · Firmware MicroPython</strong><small>Rover simulé MicroPython : pièce, murs, sonar, carte, comportements autonomes</small></span>
     </button>
+    <button type="button" class="choix" id="cx-poste">
+      <span class="choix-ico" data-icone="reseau"></span>
+      <span class="choix-textes"><strong>Poste de contrôle (PC)</strong><small>Piloter le rover par un téléphone relais posé dessus, en Wi-Fi</small></span>
+    </button>
+    <button type="button" class="choix" id="cx-relais" hidden>
+      <span class="choix-ico" data-icone="reseau"></span>
+      <span class="choix-textes"><strong>Relayer ce rover vers un PC</strong><small>Ce téléphone reste sur le rover et prolonge sa liaison par le Wi-Fi</small></span>
+    </button>
     <button type="button" class="bouton discret-bouton" id="cx-deconnecter" hidden>Se déconnecter</button>
+  </dialog>
+
+  <!-- ===== Relais : côté téléphone ===== -->
+  <dialog id="dlg-relais" class="feuille" aria-labelledby="rl-titre">
+    <div class="feuille-tete">
+      <h2 id="rl-titre">Relayer ce rover vers un PC</h2>
+      <button type="button" class="btn-icone" id="rl-fermer" aria-label="Fermer"></button>
+    </div>
+    <p class="note">Gardez cette page ouverte et l'écran allumé sur le téléphone. Un seul PC à la fois ; il ne peut ni mettre à jour ni redémarrer le rover. Si le PC se tait, le rover s'arrête.</p>
+    <label class="note"><input type="checkbox" id="rl-internet"> Hors du Wi-Fi commun (via Internet : utilise le serveur STUN public de Google, qui voit l'adresse IP des deux appareils)</label>
+    <button type="button" class="bouton plein" id="rl-creer">1. Créer le code</button>
+    <label for="rl-offre" class="note">Code à copier sur le PC :</label>
+    <textarea id="rl-offre" rows="4" readonly spellcheck="false" aria-label="Code d'appairage à donner au PC"></textarea>
+    <div class="rangee-boutons"><button type="button" class="bouton" id="rl-copier">Copier</button><button type="button" class="bouton" id="rl-partager" hidden>Partager</button></div>
+    <label for="rl-reponse" class="note">2. Collez ici le code de réponse affiché par le PC :</label>
+    <textarea id="rl-reponse" rows="4" spellcheck="false" autocomplete="off" aria-label="Code de réponse du PC"></textarea>
+    <button type="button" class="bouton plein" id="rl-valider">Valider</button>
+    <p class="note" id="rl-etat" role="status">Pas de relais.</p>
+    <button type="button" class="bouton discret-bouton" id="rl-arreter" hidden>Arrêter le relais</button>
+  </dialog>
+
+  <!-- ===== Poste de contrôle : côté PC ===== -->
+  <dialog id="dlg-poste" class="feuille" aria-labelledby="ps-titre">
+    <div class="feuille-tete">
+      <h2 id="ps-titre">Poste de contrôle</h2>
+      <button type="button" class="btn-icone" id="ps-fermer" aria-label="Fermer"></button>
+    </div>
+    <p class="note">Sur le téléphone posé sur le rover : Se connecter → « Relayer ce rover vers un PC » → « Créer le code ». Copiez ce code ici.</p>
+    <label class="note"><input type="checkbox" id="ps-internet"> Hors du Wi-Fi commun (via Internet, serveur STUN public de Google : cochez la même case sur le téléphone)</label>
+    <label for="ps-offre" class="note">1. Code du téléphone :</label>
+    <textarea id="ps-offre" rows="4" spellcheck="false" autocomplete="off" aria-label="Code du téléphone"></textarea>
+    <button type="button" class="bouton plein" id="ps-repondre">Générer la réponse</button>
+    <label for="ps-reponse" class="note">2. Code de réponse à coller sur le téléphone :</label>
+    <textarea id="ps-reponse" rows="4" readonly spellcheck="false" aria-label="Code de réponse à donner au téléphone"></textarea>
+    <div class="rangee-boutons"><button type="button" class="bouton" id="ps-copier">Copier</button></div>
+    <p class="note" id="ps-etat" role="status">En attente du code du téléphone.</p>
   </dialog>
 
   <!-- ===== Journal ===== -->

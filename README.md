@@ -85,3 +85,13 @@ Pour publier une nouvelle version, changez `VERSION` dans `sw.js` : les téléph
 
 Police [Geist](https://github.com/vercel/geist-font), licence SIL OFL 1.1 (`css/polices/OFL-Geist.txt`).
 La direction visuelle suit les principes de [unslop](https://github.com/heydamir/unslop) (Damir Sokolovsky, CC BY 4.0) : une rampe de gris unique, un seul accent, pas de dégradé ni de lueur, grille de 4 px, une seule courbe d'animation.
+
+## Poste de contrôle (PC) + téléphone relais
+
+Le téléphone reste posé sur le rover (Bluetooth) et prolonge la liaison par le Wi-Fi vers un PC : **PC → Wi-Fi → téléphone → Bluetooth → rover**. Aucun serveur : l'appairage se fait en copiant deux codes (WebRTC).
+
+1. Téléphone, connecté au rover : *Se connecter* → *Relayer ce rover vers un PC* → *1. Créer le code* → copier (ou *Partager*).
+2. PC : *Se connecter* → *Poste de contrôle (PC)* → coller le code → *Générer la réponse* → copier.
+3. Téléphone : coller la réponse → *Valider*. Le PC pilote alors le rover (clavier, carte, journal…).
+
+Sécurités : un seul PC à la fois ; il ne peut ni mettre à jour le firmware ni redémarrer le rover (commandes refusées par le téléphone) ; si le PC se tait ou si la liaison se coupe pendant une marche, le téléphone arrête le rover. Gardez l'écran du téléphone allumé et la page ouverte. Réseau d'entreprise (Wi-Fi d'école) : si les appareils sont isolés entre eux ou si le mDNS est bloqué, l'appairage n'aboutit pas ; l'option « Internet » (serveur STUN public de Google) peut aider.
