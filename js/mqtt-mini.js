@@ -107,6 +107,7 @@ export class CanalMqtt extends EventTarget {
     this.ws = null;
     this._voulu = false;
     this._ping = null;
+    this._dernierPaquet = 0;
   }
 
   _noter(t) { this.dispatchEvent(new CustomEvent('journal', { detail: t })); }
@@ -135,6 +136,7 @@ export class CanalMqtt extends EventTarget {
       ws.onclose = echec;
       ws.onopen = () => ws.send(encoderConnect(`rv${Math.random().toString(36).slice(2, 12)}`));
       ws.onmessage = (ev) => {
+        this._dernierPaquet = performance.now();
         for (const p of analyseur.alimenter(new Uint8Array(ev.data))) {
           if (p.type === 'connack') {
             if (p.code !== 0) { clearTimeout(garde); try { ws.close(); } catch { /* fermé */ } resolve(false); return; }
@@ -144,7 +146,14 @@ export class CanalMqtt extends EventTarget {
             clearTimeout(garde);
             this.ws = ws;
             this.ouvert = true;
-            this._ping = setInterval(() => { try { ws.send(encoderPing()); } catch { /* perdu */ } }, 20000);
+            // Une connexion WebSocket peut rester « ouverte » des minutes après un changement de point d'accès Wi-Fi ou une sortie de
+            // zone (la liaison est morte mais personne ne le dit). Un PINGREQ toutes les 4 s, et si le relais ne répond rien
+            // pendant 10 s, on la déclare perdue : la boucle de reconnexion prend le relais.
+            this._dernierPaquet = performance.now();
+            this._ping = setInterval(() => {
+              if (performance.now() - this._dernierPaquet > 10000) { try { ws.close(); } catch { /* fermé */ } this._perdu(); return; }
+              try { ws.send(encoderPing()); } catch { /* perdu */ }
+            }, 4000);
             this.dispatchEvent(new CustomEvent('ouvert', { detail: { relais: new URL(url).host } }));
             resolve(true);
           } else if (p.type === 'publish' && p.sujet === this.sujetReception) {

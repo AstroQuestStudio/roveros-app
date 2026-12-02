@@ -19,15 +19,35 @@ const COTE_LONG = 400; // JPEG de secours : grand côté de l'image
 const QUALITE = 0.5;
 const INTERVALLE_JPEG_MS = 125; // 8 images/s au plus
 const EN_ATTENTE_MAX_JPEG = 30 * 1024;
-const DEBIT_MIN = 700_000;
-const DEBIT_MAX = 8_000_000;
-const DEBIT_DEPART = 4_000_000;
+const DEBIT_MIN = 1_500_000;
+const DEBIT_MAX = 16_000_000;
 const SATURE_OCTETS = 300 * 1024; // au-delà : on jette les images
 const INTERVALLE_CLE_MS = 3000;
 const FICTIVE = typeof location !== 'undefined' && /[?&]camerafictive=1\b/.test(location.search); // essai sans caméra : motif animé
 
 export const TYPE_CLE = 1;
 export const TYPE_DELTA = 2;
+export const TYPE_CONFIG = 3; // [3, codec en UTF-8] : annonce le profil H.264 avant une image clé
+
+/** Débit de départ selon la taille et la cadence (le débit s'adapte ensuite à la liaison). */
+export function debitDepart(hauteur, fps) {
+  return hauteur >= 1080 ? (fps > 30 ? 12_000_000 : 10_000_000) : (fps > 30 ? 8_000_000 : 6_000_000);
+}
+
+/** Niveau H.264 (hexadécimal) assez haut pour cette taille et cette cadence (macroblocs/seconde). */
+export function niveauH264(largeur, hauteur, fps) {
+  const mbs = Math.ceil(largeur / 16) * Math.ceil(hauteur / 16) * fps;
+  if (mbs <= 108000) return '1F'; // 3.1
+  if (mbs <= 245760) return '28'; // 4.0
+  if (mbs <= 522240) return '2A'; // 4.2
+  return '32'; // 5.0
+}
+
+/** Chaînes de codec à essayer, de la meilleure qualité à la plus compatible : High, Main, Baseline. */
+export function codecsH264(largeur, hauteur, fps) {
+  const n = niveauH264(largeur, hauteur, fps);
+  return [`avc1.6400${n}`, `avc1.4D00${n}`, `avc1.42E0${n}`];
+}
 
 /** Demande la permission de la caméra une fois (au lancement du relais, quand le téléphone est encore en main). */
 export async function autoriserCamera() {
@@ -45,16 +65,16 @@ export async function autoriserCamera() {
 /** Le téléphone sait-il encoder du H.264 (WebCodecs) à cette taille ? Renvoie la configuration acceptée ou null. */
 export async function configH264(largeur, hauteur, fps, debit) {
   if (typeof VideoEncoder === 'undefined') return null;
-  const cfg = {
-    codec: fps > 30 ? 'avc1.42E020' : 'avc1.42E01F', width: largeur, height: hauteur, bitrate: debit, framerate: fps,
-    latencyMode: 'realtime', hardwareAcceleration: 'prefer-hardware', avc: { format: 'annexb' },
-  };
-  try {
-    const s = await VideoEncoder.isConfigSupported(cfg);
-    if (s?.supported) return s.config;
-    const logiciel = await VideoEncoder.isConfigSupported({ ...cfg, hardwareAcceleration: 'no-preference' });
-    return logiciel?.supported ? logiciel.config : null;
-  } catch { return null; }
+  for (const codec of codecsH264(largeur, hauteur, fps)) {
+    for (const materiel of ['prefer-hardware', 'no-preference']) {
+      const cfg = { codec, width: largeur, height: hauteur, bitrate: debit, framerate: fps, latencyMode: 'realtime', hardwareAcceleration: materiel, avc: { format: 'annexb' } };
+      try {
+        const sup = await VideoEncoder.isConfigSupported(cfg);
+        if (sup?.supported) return sup.config;
+      } catch { /* essai suivant */ }
+    }
+  }
+  return null;
 }
 
 /** Débit suivant selon l'arriéré d'envoi : on baisse vite quand ça sature, on remonte doucement quand tout passe. */
@@ -75,7 +95,8 @@ export class EmetteurVideo extends EventTarget {
     this.envoyees = 0;
     this.mode = null; // 'h264' | 'jpeg'
     this.fps = 30;
-    this.debit = DEBIT_DEPART;
+    this.hauteur = 720; // 720 ou 1080 (hauteur du plus petit côté : l'image garde le format réel de la caméra)
+    this.debit = debitDepart(720, 30);
     this._flux = null;
     this._video = null;
     this._canvas = null;
@@ -115,7 +136,7 @@ export class EmetteurVideo extends EventTarget {
     this._flux?.getTracks().forEach((p) => p.stop());
     if (FICTIVE) {
       const cv = document.createElement('canvas');
-      cv.width = 1280; cv.height = 720;
+      cv.width = this.hauteur >= 1080 ? 1920 : 1280; cv.height = this.hauteur;
       const ctx = cv.getContext('2d');
       clearInterval(this._motifTimer);
       this._motifTimer = setInterval(() => this._motif(ctx, cv.width, cv.height), 1000 / this.fps);
@@ -123,7 +144,7 @@ export class EmetteurVideo extends EventTarget {
       this._noter('Caméra fictive (essai).');
       return;
     }
-    const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: this.fps } };
+    const base = { width: { ideal: this.hauteur >= 1080 ? 1920 : 1280 }, height: { ideal: this.hauteur }, frameRate: { ideal: this.fps } };
     const video = this.indexCamera >= 0 && this.cameras[this.indexCamera]
       ? { ...base, deviceId: { exact: this.cameras[this.indexCamera].deviceId } }
       : { ...base, facingMode: 'environment' };
@@ -149,6 +170,7 @@ export class EmetteurVideo extends EventTarget {
     if (!piste || typeof MediaStreamTrackProcessor === 'undefined') return false;
     const r = piste.getSettings?.() ?? {};
     const config = await configH264(r.width || 1280, r.height || 720, this.fps, this.debit);
+    this._codec = config?.codec;
     if (!config) return false;
     this._encodeur = new VideoEncoder({
       output: (chunk) => this._sortieH264(chunk),
@@ -157,8 +179,9 @@ export class EmetteurVideo extends EventTarget {
     this._configEncodeur = config;
     this._encodeur.configure(config);
     this.mode = 'h264';
-    this._noter(`Vidéo H.264 ${config.width}×${config.height} à ${this.fps} i/s, ${(this.debit / 1e6).toFixed(1)} Mbit/s (${config.hardwareAcceleration === 'prefer-hardware' ? 'encodeur matériel' : 'encodage logiciel'}).`);
-    this.dispatchEvent(new CustomEvent('info', { detail: `H.264 ${config.width}×${config.height} ${this.fps} i/s` }));
+    const profil = config.codec.startsWith('avc1.64') ? 'High' : config.codec.startsWith('avc1.4D') ? 'Main' : 'Baseline';
+    this._noter(`Vidéo H.264 ${profil} ${config.width}×${config.height} à ${this.fps} i/s, ${(this.debit / 1e6).toFixed(1)} Mbit/s (${config.hardwareAcceleration === 'prefer-hardware' ? 'encodeur matériel' : 'encodage logiciel'}).`);
+    this.dispatchEvent(new CustomEvent('info', { detail: `H.264 ${profil} ${config.width}×${config.height} ${this.fps} i/s` }));
     this._lecteur = new MediaStreamTrackProcessor({ track: piste }).readable.getReader();
     this._boucleH264(this._lecteur);
     this._calmes = 0;
@@ -187,6 +210,13 @@ export class EmetteurVideo extends EventTarget {
   }
 
   _sortieH264(chunk) {
+    if (chunk.type === 'key' && this._codec) { // le poste doit connaître le profil avant l'image clé
+      const c = new TextEncoder().encode(this._codec);
+      const cfg = new Uint8Array(1 + c.length);
+      cfg[0] = TYPE_CONFIG;
+      cfg.set(c, 1);
+      this.session.envoyer(cfg);
+    }
     const msg = new Uint8Array(1 + chunk.byteLength);
     msg[0] = chunk.type === 'key' ? TYPE_CLE : TYPE_DELTA;
     chunk.copyTo(msg.subarray(1));
@@ -212,16 +242,21 @@ export class EmetteurVideo extends EventTarget {
     if (this.mode === 'h264') this.mode = null;
   }
 
-  /** Le poste demande 30 ou 60 images/s : on rouvre la caméra et l'encodeur à cette cadence. */
-  async reglerFps(fps) {
+  /** Le poste demande une cadence (30 ou 60 i/s) et/ou une taille (720 ou 1080) : on rouvre la caméra et l'encodeur. */
+  async reglerQualite({ fps = this.fps, hauteur = this.hauteur } = {}) {
     const n = fps >= 60 ? 60 : 30;
-    if (n === this.fps || !this.actif) return;
+    const h = hauteur >= 1080 ? 1080 : 720;
+    if ((n === this.fps && h === this.hauteur) || !this.actif) return;
     this.fps = n;
+    this.hauteur = h;
+    this.debit = debitDepart(h, n);
     this._arreterEncodeur();
     clearTimeout(this._minuterie);
     try { await this._ouvrirCamera(); } catch (e) { this._noter(`Cadence impossible (${e?.name ?? e}).`); return; }
     if (!(await this._lancerH264())) this._lancerJpeg();
   }
+
+  reglerFps(fps) { return this.reglerQualite({ fps }); }
 
   forcerCle() { this._cleDemandee = true; }
 
@@ -313,6 +348,7 @@ export class RecepteurVideo extends EventTarget {
     this.derniere = 0;
     this.mode = null;
     this._decodeur = null;
+    this._codec = null;
     this._attenteCle = true;
     this._horodatage = 0;
     this.session.addEventListener('trame', (ev) => this._message(ev.detail));
@@ -326,6 +362,9 @@ export class RecepteurVideo extends EventTarget {
       this.derniere = performance.now();
       this.mode = 'jpeg';
       this.surImage(new Blob([o], { type: 'image/jpeg' }));
+    } else if (o[0] === TYPE_CONFIG) {
+      const codec = new TextDecoder().decode(o.subarray(1));
+      if (codec !== this._codec) { this._codec = codec; try { this._decodeur?.close(); } catch { /* fermé */ } this._decodeur = null; this._attenteCle = true; }
     } else if (o[0] === TYPE_CLE || o[0] === TYPE_DELTA) this._h264(o);
   }
 
@@ -349,7 +388,7 @@ export class RecepteurVideo extends EventTarget {
       output: (image) => { this.recues++; this.derniere = performance.now(); this.surImage(image); },
       error: () => { this._attenteCle = true; this.demanderCle(); try { this._decodeur?.close(); } catch { /* fermé */ } this._decodeur = null; },
     });
-    this._decodeur.configure({ codec: 'avc1.42E01F', optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' });
+    this._decodeur.configure({ codec: this._codec ?? 'avc1.42E01F', optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' });
     this._attenteCle = true;
   }
 

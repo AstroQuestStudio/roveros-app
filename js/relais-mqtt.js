@@ -51,6 +51,22 @@ export class SessionMqtt extends EventTarget {
     const { emission, reception } = this.flux === 'video' ? sujetsVideo(hash, this.role) : sujetsSecours(hash, this.role);
     this._sujets = { emission, reception };
     this.relais.forEach((url, i) => this._tenir(url, i));
+    // Le réseau revient (changement de Wi-Fi, passage au réseau mobile) ou l'application revient au premier plan : on ne
+    // attend pas la détection du silence, on refait toutes les connexions tout de suite.
+    this._surReseau = () => this.reconnecter();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this._surReseau);
+      navigator.connection?.addEventListener?.('change', this._surReseau);
+      this._surVisible = () => { if (!document.hidden) this.reconnecter(); };
+      document.addEventListener('visibilitychange', this._surVisible);
+    }
+  }
+
+  /** Coupe toutes les connexions : la boucle de chaque relais les rétablit aussitôt. */
+  reconnecter() {
+    if (!this._voulu) return;
+    this._noter('Réseau changé ou retrouvé : reconnexion aux relais…');
+    for (const c of this.canaux) c.canal.fermer();
   }
 
   /** Garde la connexion à UN relais : la rétablit si elle tombe. */
@@ -124,6 +140,11 @@ export class SessionMqtt extends EventTarget {
 
   fermer() {
     this._voulu = false;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this._surReseau);
+      navigator.connection?.removeEventListener?.('change', this._surReseau);
+      document.removeEventListener('visibilitychange', this._surVisible);
+    }
     const etait = this.ouvert;
     this.ouvert = false;
     for (const c of this.canaux) c.canal.fermer();

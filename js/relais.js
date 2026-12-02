@@ -30,6 +30,7 @@ export class Relais extends EventTarget {
     this._ecouteEtat = null;
     this._transport = null;
     this.emetteur = null;
+    this._dernierDuPC = 0;
   }
 
   /** Se connecte au relais avec ce code et attend le PC. */
@@ -78,6 +79,7 @@ export class Relais extends EventTarget {
   }
 
   _depuisPoste(trame) {
+    this._dernierDuPC = performance.now();
     if (this.etat !== 'actif') { this.etat = 'actif'; this._signaler('PC connecté : il pilote le rover.'); }
     if (trame[0] === T_VIDEO) { this._commandeVideo(trame); return; }
     if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
@@ -95,7 +97,7 @@ export class Relais extends EventTarget {
     this.transmises++;
   }
 
-  /** Trame T_VIDEO du PC : [1, relais] démarre, [0] arrête, [2] caméra suivante, [3] nouvelle image clé, [4, fps] cadence 30 ou 60. */
+  /** Trame T_VIDEO du PC : [1, relais] démarre, [0] arrête, [2] caméra suivante, [3] nouvelle image clé, [4, fps] cadence 30 ou 60, [5, 0|1] taille 720 ou 1080. */
   _commandeVideo(trame) {
     const code = trame[1];
     if (code === 1) this._video(true, trame[2] ?? 0);
@@ -103,6 +105,7 @@ export class Relais extends EventTarget {
     else if (code === 2) this.emetteur?.suivante();
     else if (code === 3) this.emetteur?.forcerCle();
     else if (code === 4) this.emetteur?.reglerFps(trame[2] ?? 30);
+    else if (code === 5) this.emetteur?.reglerQualite({ hauteur: trame[2] === 1 ? 1080 : 720 });
   }
 
   /** Le PC demande (ou n'a plus besoin de) la caméra du téléphone. */
@@ -125,6 +128,14 @@ export class Relais extends EventTarget {
   }
 
   _surveiller() {
+    // Le PC envoie au moins un « je suis là » toutes les 2 s : 8 s de silence = liaison morte (réseau coupé de son côté) ;
+    // on refait les connexions et on repasse en attente (le rover est déjà arrêté par le veilleur s'il roulait).
+    if (this.etat === 'actif' && this._dernierDuPC && this.horloge() - this._dernierDuPC > 8000) {
+      this._dernierDuPC = 0;
+      this.etat = 'attente';
+      this._signaler('Le PC ne répond plus depuis 8 s : reconnexion, en attente…');
+      this.session.reconnecter();
+    }
     if (this.veilleur.verifier(this.horloge())) {
       this._arreterRover(1);
       this.session.envoyer(Uint8Array.of(T_RELAIS, ETAT_RELAIS.ARRET_SILENCE));

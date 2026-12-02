@@ -2158,6 +2158,14 @@ function basculerVideo(actif) {
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
 $('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
 $('#video-camera').addEventListener('click', () => S.transport?.changerCamera?.());
+let hauteurVideo = 720;
+$('#video-hd').addEventListener('click', () => { hauteurVideo = hauteurVideo >= 1080 ? 720 : 1080; $('#video-hd').textContent = hauteurVideo >= 1080 ? '720' : 'HD'; S.transport?.reglerTaille?.(hauteurVideo); });
+// Portrait / paysage : une même touche tourne l'image de 90° (téléphone posé en portrait ou en paysage sur le rover)
+$('#video-orient').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
+// Plein cadre : l'image remplit l'écran (bords rognés) au lieu d'être entière avec des bandes noires
+const appliquerCadre = () => { $('#video-canvas').style.objectFit = lire('video-cadre') === '1' ? 'cover' : 'contain'; };
+$('#video-cadre').addEventListener('click', () => { stocker('video-cadre', lire('video-cadre') === '1' ? '0' : '1'); appliquerCadre(); });
+appliquerCadre();
 $('#video-fps').addEventListener('click', () => { fpsVideo = fpsVideo >= 60 ? 30 : 60; $('#video-fps').textContent = fpsVideo >= 60 ? '30' : '60'; S.transport?.reglerFps?.(fpsVideo); });
 $('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reglageVideo().miroir ? '0' : '1'); });
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });

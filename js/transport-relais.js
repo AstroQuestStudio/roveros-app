@@ -19,6 +19,8 @@ export class TransportRelais extends Transport {
     this._vuTelephone = false;
     this._accueil = null;
     this.recepteur = null;
+    this._derniereTrame = 0;
+    this._veille = null;
     this._videoVoulu = false;
     this._relanceVideo = null;
     this.session.addEventListener('journal', (ev) => { if (this._voulu && this.etat !== 'connecte') this._changerEtat('connexion', ev.detail); });
@@ -40,6 +42,22 @@ export class TransportRelais extends Transport {
   async rejoindre(code) {
     this.code = String(code);
     this._voulu = true;
+    // Battement : un « je suis là » toutes les 2 s (le téléphone répond par l'état du rover) ; si RIEN n'arrive du téléphone
+    // pendant 5 s (le rover envoie 20 trames d'état par seconde) la liaison est morte : on refait les connexions.
+    clearInterval(this._veille);
+    this._derniereTrame = performance.now();
+    this._veille = setInterval(() => {
+      if (!this._voulu) return;
+      if (this.etat === 'connecte') {
+        this.session.envoyer(Uint8Array.of(T_HELLO));
+        if (performance.now() - this._derniereTrame > 5000) {
+          this._vuTelephone = false;
+          this._changerEtat('reconnexion', 'Plus de nouvelles du téléphone (réseau coupé ?) : reconnexion…');
+          this.session.reconnecter();
+          this._direBonjour();
+        }
+      }
+    }, 2000);
     this._changerEtat('connexion', `Connexion au relais Internet (code ${this.code})…`);
     await this.session.demarrer(code);
   }
@@ -70,6 +88,9 @@ export class TransportRelais extends Transport {
   /** Cadence de la vidéo : 30 ou 60 images par seconde. */
   reglerFps(fps) { this.session.envoyer(Uint8Array.of(T_VIDEO, 4, fps >= 60 ? 60 : 30)); }
 
+  /** Taille de la vidéo : 720 ou 1080 (hauteur du plus petit côté). */
+  reglerTaille(hauteur) { this.session.envoyer(Uint8Array.of(T_VIDEO, 5, hauteur >= 1080 ? 1 : 0)); }
+
   /** Demande au téléphone de passer à la caméra suivante (grand-angle, etc.). */
   changerCamera() { this.session.envoyer(Uint8Array.of(T_VIDEO, 2)); }
 
@@ -89,6 +110,7 @@ export class TransportRelais extends Transport {
   }
 
   _depuisTelephone(trame) {
+    this._derniereTrame = performance.now();
     if (trame[0] === T_VIDEO_INFO) { this.dispatchEvent(new CustomEvent('videoinfo', { detail: new TextDecoder().decode(trame.subarray(1)) })); return; }
     if (trame[0] === T_RELAIS) {
       this._vuTelephone = true;
@@ -111,6 +133,7 @@ export class TransportRelais extends Transport {
   async deconnecter() {
     this._voulu = false;
     clearInterval(this._accueil);
+    clearInterval(this._veille);
     clearInterval(this._relanceVideo);
     this.recepteur?.fermer();
     this.recepteur = null;
