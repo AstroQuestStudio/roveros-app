@@ -10,6 +10,7 @@ import { TransportDemo, alimenterDemoJournal } from './transport-demo.js';
 import { TransportRelais } from './transport-relais.js';
 import { Relais } from './relais.js';
 import { VERSION_APP } from './version.js';
+import { CODE_PAR_DEFAUT } from './relais-signal.js';
 import { VueCarte, formaterDistance } from './carte.js';
 import { Manette, Clavier, Pilote, toucheArret } from './manettes.js';
 import { Inclinaison } from './inclinaison.js';
@@ -2050,6 +2051,7 @@ $('#cx-deconnecter').addEventListener('click', () => { fermerFeuilles(); S.trans
 
 // ============================================================================
 // 14 bis. Relais : le téléphone posé sur le rover prolonge sa liaison vers un PC (poste de contrôle)
+// Prise de contact par un code court (0001 par défaut) : voir relais-signal.js.
 // ============================================================================
 
 const dlgRelais = $('#dlg-relais');
@@ -2057,104 +2059,83 @@ const dlgPoste = $('#dlg-poste');
 let relais = null;
 let transportPoste = null;
 const texteCandidats = (c) => (c ? ` (candidats : ${c.host} locaux${c.mdns ? ' masqués' : ''}, ${c.srflx} publics)` : '');
-const marquer = (id, fait) => $(id).classList.toggle('fait', !!fait);
-
 async function copierDans(texte, el) {
   try { await navigator.clipboard.writeText(texte); return true; } catch { el?.select?.(); return false; }
 }
-async function lirePressePapiers() {
-  try { return await navigator.clipboard.readText(); } catch { return ''; }
-}
+const codeSaisi = (id, cle) => {
+  const v = $(id).value.trim() || CODE_PAR_DEFAUT;
+  stocker(cle, v);
+  return v;
+};
+$('#rl-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
+$('#ps-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 
-// ---- téléphone : l'assistant crée le code dès l'ouverture ----
+// ---- téléphone ----
 async function preparerRelais() {
-  if (!S.transport?.connecte) { poserTexte($('#rl-etat'), "Connectez d'abord le téléphone au rover (Bluetooth)."); return; }
-  if (relais && relais.etat !== 'arrete') return; // déjà prêt : on garde le même code
+  if (!S.transport?.connecte) { poserTexte($('#rl-etat'), "Connectez d'abord le téléphone au rover (Bluetooth), puis rouvrez cette fenêtre."); return; }
   relais?.arreter();
   relais = new Relais(() => S.transport, { internet: $('#rl-internet').checked });
   relais.addEventListener('etat', (ev) => {
     const d = ev.detail;
-    const textes = { attente: 'En attente de la réponse du PC…', actif: 'Relais actif : le PC pilote le rover.', arrete: 'Relais arrêté.', prepare: '' };
-    poserTexte($('#rl-etat'), `${d.message || textes[d.etat] || ''}${d.refusees ? ` ${d.refusees} ordre(s) du PC bloqué(s) par sécurité (dernier : ${d.dernierRefus}).` : ''}`);
+    const textes = { attente: `Code ${$('#rl-code').value} : en attente du PC…`, actif: 'Relais actif : le PC pilote le rover.', arrete: 'Relais arrêté.', prepare: '' };
+    poserTexte($('#rl-etat'), `${d.message || textes[d.etat] || ''}${d.refusees ? ` (${d.refusees} ordre(s) du PC bloqué(s) par sécurité, dernier : ${d.dernierRefus})` : ''}`);
     $('#rl-arreter').hidden = d.etat === 'arrete';
-    marquer('#rl-e3', d.etat === 'actif');
-    if (d.etat === 'actif') { marquer('#rl-e2', true); afficherToast('ok', 'PC connecté au rover'); }
+    if (d.etat === 'actif') afficherToast('ok', 'PC connecté au rover');
   });
-  marquer('#rl-e1', false); marquer('#rl-e2', false); marquer('#rl-e3', false);
-  poserTexte($('#rl-etat'), 'Création du code…');
+  poserTexte($('#rl-etat'), 'Préparation…');
   try {
-    $('#rl-offre').value = await relais.proposer();
-    poserTexte($('#rl-etat'), `Prêt : envoyez le code au PC.${texteCandidats(relais.session.candidats)}`);
+    $('#rl-offre').value = await relais.annoncer(codeSaisi('#rl-code', 'relais-code'));
     $('#rl-arreter').hidden = false;
+    poserTexte($('#rl-etat'), `Code ${$('#rl-code').value} : en attente du PC…${texteCandidats(relais.session.candidats)}`);
   } catch (e) { poserTexte($('#rl-etat'), `Échec : ${e.message}`); relais = null; }
 }
-async function validerReponse(texte) {
-  if (!relais) { afficherToast('err', 'Rouvrez cette fenêtre : le code doit être recréé'); return; }
-  try { await relais.accepterReponse(texte); poserTexte($('#rl-etat'), 'Réponse reçue, connexion avec le PC…'); marquer('#rl-e2', true); }
-  catch (e) { poserTexte($('#rl-etat'), `Échec : ${e.message}`); afficherToast('err', e.message); }
-}
-
 $('#cx-relais').addEventListener('click', () => { fermerFeuilles(); ouvrirFeuille(dlgRelais); preparerRelais(); });
 $('#rl-fermer').addEventListener('click', fermerFeuilles);
-$('#rl-internet').addEventListener('change', () => { relais?.arreter(); relais = null; preparerRelais(); });
+$('#rl-code').addEventListener('change', preparerRelais);
+$('#rl-internet').addEventListener('change', preparerRelais);
+$('#rl-arreter').addEventListener('click', () => { relais?.arreter(); relais = null; });
 $('#rl-copier').addEventListener('click', async () => {
   const ok = await copierDans($('#rl-offre').value, $('#rl-offre'));
-  marquer('#rl-e1', ok);
-  afficherToast(ok ? 'ok' : 'info', ok ? 'Code copié : collez-le sur le PC' : 'Copie refusée : ouvrez « Options » et copiez le code à la main');
+  afficherToast(ok ? 'ok' : 'info', ok ? 'Long code copié' : 'Copie refusée : copiez le texte à la main');
 });
-if (navigator.share) {
-  $('#rl-partager').hidden = false;
-  $('#rl-partager').addEventListener('click', () => navigator.share({ text: $('#rl-offre').value }).then(() => marquer('#rl-e1', true)).catch(() => {}));
-}
-$('#rl-coller').addEventListener('click', async () => {
-  const t = await lirePressePapiers();
-  if (!/RV1\./.test(t)) { afficherToast('err', "Rien à coller : copiez d'abord la réponse du PC (elle commence par RV1.)"); return; }
-  $('#rl-reponse').value = t;
-  validerReponse(t);
+$('#rl-valider').addEventListener('click', async () => {
+  if (!relais) { afficherToast('err', 'Rouvrez cette fenêtre : le code doit être recréé'); return; }
+  try { await relais.accepterReponse($('#rl-reponse').value); poserTexte($('#rl-etat'), 'Réponse reçue, connexion avec le PC…'); }
+  catch (e) { poserTexte($('#rl-etat'), `Échec : ${e.message}`); afficherToast('err', e.message); }
 });
-$('#rl-valider').addEventListener('click', () => validerReponse($('#rl-reponse').value));
-$('#rl-arreter').addEventListener('click', () => { relais?.arreter(); relais = null; });
 
-// ---- PC : on colle le code, la réponse est copiée toute seule ----
-async function repondreAuTelephone(codeOffre) {
-  const t = new TransportRelais({ internet: $('#ps-internet').checked });
-  poserTexte($('#ps-etat'), 'Création de la réponse…');
-  try {
-    const reponse = await t.preparer(codeOffre);
-    $('#ps-reponse').value = reponse;
-    transportPoste?.deconnecter();
-    transportPoste = t;
-    t.addEventListener('etat', (ev) => {
-      const d = ev.detail;
-      if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); marquer('#ps-e3', true); fermerFeuilles(); }
-      else if (d.message) poserTexte($('#ps-etat'), d.message);
-    });
-    utiliserTransport(t);
-    t.connecter();
-    marquer('#ps-e1', true);
-    const copie = await copierDans(reponse, $('#ps-reponse'));
-    marquer('#ps-e2', copie);
-    poserTexte($('#ps-etat'), copie
-      ? `Réponse copiée : envoyez-la au téléphone et touchez « Coller la réponse du PC ».${texteCandidats(t.candidats)}`
-      : 'Copiez la réponse (Options) et envoyez-la au téléphone.');
-  } catch (e) { poserTexte($('#ps-etat'), `Échec : ${e.message}`); afficherToast('err', e.message); }
+// ---- PC ----
+function brancherPoste(t) {
+  transportPoste?.deconnecter();
+  transportPoste = t;
+  t.addEventListener('etat', (ev) => {
+    const d = ev.detail;
+    if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); fermerFeuilles(); }
+    else if (d.message) poserTexte($('#ps-etat'), d.message);
+  });
+  utiliserTransport(t);
 }
-$('#cx-poste').addEventListener('click', () => {
-  fermerFeuilles(); ouvrirFeuille(dlgPoste);
-  marquer('#ps-e1', false); marquer('#ps-e2', false); marquer('#ps-e3', false);
-  poserTexte($('#ps-etat'), 'En attente du code du téléphone.');
-});
+$('#cx-poste').addEventListener('click', () => { fermerFeuilles(); ouvrirFeuille(dlgPoste); poserTexte($('#ps-etat'), 'Prêt.'); });
 $('#ps-fermer').addEventListener('click', fermerFeuilles);
-$('#ps-coller').addEventListener('click', async () => {
-  const t = await lirePressePapiers();
-  if (!/RV1\./.test(t)) { afficherToast('err', "Rien à coller : copiez d'abord le code du téléphone (il commence par RV1.)"); return; }
-  $('#ps-offre').value = t;
-  repondreAuTelephone(t);
+$('#ps-connecter').addEventListener('click', () => {
+  const t = new TransportRelais({ internet: $('#ps-internet').checked });
+  brancherPoste(t);
+  poserTexte($('#ps-etat'), 'Recherche du téléphone…');
+  t.rejoindre(codeSaisi('#ps-code', 'relais-code'));
 });
-$('#ps-repondre').addEventListener('click', () => repondreAuTelephone($('#ps-offre').value));
+$('#ps-repondre').addEventListener('click', async () => {
+  const t = new TransportRelais({ internet: $('#ps-internet').checked });
+  try {
+    $('#ps-reponse').value = await t.preparer($('#ps-offre').value);
+    brancherPoste(t);
+    t.connecter();
+    await copierDans($('#ps-reponse').value, $('#ps-reponse'));
+    poserTexte($('#ps-etat'), `Réponse prête (copiée) : collez-la sur le téléphone.${texteCandidats(t.candidats)}`);
+  } catch (e) { poserTexte($('#ps-etat'), `Échec : ${e.message}`); }
+});
 $('#ps-copier').addEventListener('click', async () => {
   const ok = await copierDans($('#ps-reponse').value, $('#ps-reponse'));
-  afficherToast(ok ? 'ok' : 'info', ok ? 'Réponse copiée' : 'Copie refusée : ouvrez « Options »');
+  afficherToast(ok ? 'ok' : 'info', ok ? 'Réponse copiée' : 'Copie refusée : copiez le texte à la main');
 });
 
 // ============================================================================

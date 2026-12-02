@@ -6,6 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionRtc } from './relais-rtc.js';
+import { publier, ecouter, choisirOffre } from './relais-signal.js';
 import { T_RELAIS, ETAT_RELAIS } from './relais-regles.js';
 
 export class TransportRelais extends Transport {
@@ -16,6 +17,7 @@ export class TransportRelais extends Transport {
     this._voulu = false;
     this.session.addEventListener('ouvert', () => {
       if (!this._voulu) return;
+      this._arretEcoute?.();
       this._changerEtat('connexion', 'Liaison avec le téléphone établie, en attente du rover…');
     });
     this.session.addEventListener('ferme', () => {
@@ -31,6 +33,46 @@ export class TransportRelais extends Transport {
   }
 
   get candidats() { return this.session.candidats; }
+
+  /**
+   * Prise de contact par CODE COURT : écoute le sujet du code, répond à la dernière offre récente du téléphone, puis
+   * attend que le canal s'ouvre. Si la liaison n'aboutit pas en 30 s, on passe à l'offre suivante.
+   */
+  async rejoindre(code) {
+    this._voulu = true;
+    this._changerEtat('connexion', `Code ${code} : en attente du téléphone…`);
+    const vus = [];
+    const deja = new Set();
+    let occupe = false;
+    let minuterie = null;
+    const essayer = async () => {
+      minuterie = null;
+      const offre = choisirOffre(vus, { deja });
+      if (!offre || occupe || !this._voulu) return;
+      occupe = true;
+      deja.add(offre.message);
+      try {
+        this._changerEtat('connexion', 'Téléphone trouvé, appairage…');
+        const reponse = await this.preparer(offre.message);
+        await publier(code, reponse);
+        setTimeout(() => {
+          if (this._voulu && !this.session.ouvert) { occupe = false; this._changerEtat('connexion', `Code ${code} : l'appairage n'a pas abouti, nouvel essai…`); this._reessayer?.(); }
+        }, 30000);
+      } catch (e) {
+        occupe = false;
+        this._changerEtat('connexion', `Appairage impossible : ${e.message}`);
+      }
+    };
+    this._reessayer = () => { if (!minuterie) minuterie = setTimeout(essayer, 300); };
+    this._arretEcoute = ecouter(code, {
+      depuis: '2m',
+      surMessage: (m) => { vus.push(m); this._reessayer(); },
+      surErreur: () => this._changerEtat('connexion', 'Relais de rendez-vous injoignable, nouvelle tentative…'),
+    });
+    setTimeout(() => {
+      if (this._voulu && !this.session.ouvert) { this._arretEcoute?.(); this._voulu = false; this._changerEtat('erreur', `Aucun téléphone n'a répondu au code ${code} en 3 minutes`); }
+    }, 180000);
+  }
 
   async connecter() {
     this._voulu = true;
@@ -57,6 +99,7 @@ export class TransportRelais extends Transport {
 
   async deconnecter() {
     this._voulu = false;
+    this._arretEcoute?.();
     this.session.fermer();
     this._changerEtat('deconnecte');
   }

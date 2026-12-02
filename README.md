@@ -88,10 +88,10 @@ La direction visuelle suit les principes de [unslop](https://github.com/heydamir
 
 ## Poste de contrôle (PC) + téléphone relais
 
-Le téléphone reste posé sur le rover (Bluetooth) et prolonge la liaison par le Wi-Fi vers un PC : **PC → Wi-Fi → téléphone → Bluetooth → rover**. Aucun serveur : l'appairage se fait en copiant deux codes (WebRTC).
+Le téléphone reste posé sur le rover (Bluetooth) et prolonge la liaison par le Wi-Fi vers un PC : **PC → Wi-Fi → téléphone → Bluetooth → rover**.
 
-1. Téléphone, connecté au rover : *Se connecter* → *Relayer ce rover vers un PC* → *1. Créer le code* → copier (ou *Partager*).
-2. PC : *Se connecter* → *Poste de contrôle (PC)* → coller le code → *Générer la réponse* → copier.
-3. Téléphone : coller la réponse → *Valider*. Le PC pilote alors le rover (clavier, carte, journal…).
+1. Téléphone, connecté au rover : *Se connecter* → *Relayer ce rover vers un PC* (code **0001** par défaut).
+2. PC : *Se connecter* → *Poste de contrôle (PC)* → *Connecter* (même code). Le PC pilote alors le rover (clavier, carte, journal…).
 
-Sécurités : un seul PC à la fois ; il ne peut ni mettre à jour le firmware ni redémarrer le rover (commandes refusées par le téléphone) ; si le PC se tait ou si la liaison se coupe pendant une marche, le téléphone arrête le rover. Gardez l'écran du téléphone allumé et la page ouverte. Réseau d'entreprise (Wi-Fi d'école) : si les appareils sont isolés entre eux ou si le mDNS est bloqué, l'appairage n'aboutit pas ; l'option « Internet » (serveur STUN public de Google) peut aider.
+Les deux appareils se retrouvent grâce au code : un relais public gratuit (ntfy.sh) ne fait passer que les deux messages d'appairage WebRTC ; la liaison est ensuite directe. Ce n'est pas un secret fort (le code est court et le sujet public) : il sert à se retrouver, pas à se protéger. Le PC ne peut ni mettre à jour le firmware ni redémarrer le rover (commandes bloquées par le téléphone), un seul PC à la fois, et le rover s'arrête si le PC se tait ou si la liaison se coupe pendant une marche. Gardez l'écran du téléphone allumé et la page ouverte.
+Dépannage : si le réseau bloque ntfy.sh ou isole les appareils, l'appairage par long code à copier (sous « Dépannage ») reste possible ; l'option « Internet » ajoute le serveur STUN public de Google.

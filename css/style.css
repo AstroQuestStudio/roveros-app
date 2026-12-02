@@ -958,3 +958,6 @@ button.choix:active { transform: scale(0.99); }
 .relais-avance textarea { width: 100%; box-sizing: border-box; font: 12px/1.3 monospace; }
 
 .relais-avance label { display: block; margin-top: 8px; }
+.champ-code { display: grid; gap: 6px; font-weight: 600; margin: 10px 0; }
+.champ-code input { font: 600 28px/1.2 monospace; letter-spacing: .3em; text-align: center; padding: 8px; max-width: 14em; }
+.statut-relais { min-height: 2.6em; margin: 8px 0; }

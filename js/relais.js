@@ -6,6 +6,7 @@
 // Un seul poste à la fois : la session est celle d'un code d'appairage précis.
 
 import { SessionRtc } from './relais-rtc.js';
+import { publier, ecouter } from './relais-signal.js';
 import { autoriserVersRover, VeilleurSilence, T_RELAIS, ETAT_RELAIS } from './relais-regles.js';
 import { encoderStop, T } from './protocole.js';
 
@@ -41,6 +42,40 @@ export class Relais extends EventTarget {
     return code;
   }
 
+  /**
+   * Prise de contact par CODE COURT : publie l'offre sur le sujet du code et attend la réponse du PC (relais-signal.js).
+   * L'offre est republiée toutes les 50 s tant que personne n'a répondu ; au bout de 10 min l'attente s'arrête.
+   */
+  async annoncer(code) {
+    const offre = await this.proposer();
+    const id = await publier(code, offre);
+    let repondu = false;
+    this._arretEcoute = ecouter(code, {
+      depuis: id ?? '30s',
+      surMessage: (m) => {
+        if (repondu || this.etat !== 'attente' || !m.message.startsWith('RV1.r.') || m.ageS > 90) return;
+        repondu = true;
+        this.accepterReponse(m.message).then(() => this._signaler('Réponse reçue, connexion avec le PC…'))
+          .catch((e) => { repondu = false; this._signaler(`Réponse inutilisable : ${e.message}`); });
+      },
+      surErreur: () => this._signaler('Relais de rendez-vous injoignable, nouvelle tentative…'),
+    });
+    this._republier = setInterval(() => {
+      if (this.etat === 'attente') publier(code, offre).catch(() => {});
+      else { clearInterval(this._republier); this._republier = null; }
+    }, 50000);
+    this._delaiAttente = setTimeout(() => { if (this.etat === 'attente') this._fermer("Personne n'a répondu en 10 minutes : relais arrêté"); }, 10 * 60 * 1000);
+    return offre;
+  }
+
+  _finAnnonce() {
+    this._arretEcoute?.();
+    this._arretEcoute = null;
+    clearInterval(this._republier);
+    clearTimeout(this._delaiAttente);
+    this._republier = null;
+  }
+
   async accepterReponse(code) { await this.session.accepterReponse(code); }
 
   _transportRover() { return this.fournir(); }
@@ -48,6 +83,7 @@ export class Relais extends EventTarget {
   _ouvrir() {
     this._transport = this._transportRover();
     this.etat = 'actif';
+    this._finAnnonce();
     this.veilleur = new VeilleurSilence(350);
     if (this._transport) {
       this._ecouteTrame = (ev) => this._versPoste(ev.detail);
@@ -109,6 +145,7 @@ export class Relais extends EventTarget {
   }
 
   _nettoyer() {
+    this._finAnnonce();
     clearInterval(this._minuterie);
     this._minuterie = null;
     if (this._transport) {
