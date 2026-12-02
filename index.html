@@ -128,6 +128,15 @@
         </div>
       </div>
 
+      <!-- Poste de contrôle : les crans de vitesse sous la barre du haut, sans ouvrir de menu -->
+      <div class="cran-rapide" id="cran-rapide" role="group" aria-label="Vitesse maximale" hidden>
+        <button type="button" data-v="0.15">Lent</button>
+        <button type="button" data-v="0.4">Normal</button>
+        <button type="button" data-v="0.7">Rapide</button>
+        <button type="button" data-v="1">Max</button>
+        <button type="button" data-v="1.2" class="turbo">Turbo</button>
+      </div>
+
       <!-- En haut à gauche : ligne d'état, avertissement des sécurités, position estimée -->
       <div class="etat-bloc">
         <div class="bandeau-securites" id="bandeau-securites" role="alert" hidden>
@@ -135,6 +144,7 @@
           <span class="bandeau-texte" id="bandeau-texte">Sécurités obstacles COUPÉES : le rover ne s'arrêtera pas devant un mur</span>
           <button type="button" class="bandeau-bouton" id="btn-securites-remettre">Remettre</button>
         </div>
+        <button type="button" class="pilule-secu" id="btn-secu-rapide" data-etat="on" hidden title="Sécurités obstacles : le rover freine devant ce que le sonar et la carte voient. Coupées, il ne s'arrête plus tout seul : le pilote en répond.">🛡 Sécurités ON</button>
         <div class="ligne-etat" id="ligne-etat" data-niveau="neutre" role="status" aria-live="polite">
           <span class="ligne-etat-point" aria-hidden="true"></span>
           <span class="ligne-etat-texte" id="ligne-etat-texte">Pas de rover connecté</span>

@@ -976,3 +976,17 @@ button.choix:active { transform: scale(0.99); }
 .bandeau-relais { position: fixed; inset: 0 0 auto 0; z-index: 999; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 10px 16px; background: #0f766e; color: #fff; font-weight: 600; }
 .bandeau-relais[hidden] { display: none; }
 body.relais-leger #vue-pilotage .carte-zone, body.relais-leger .etat-bloc { visibility: hidden; }
+
+/* Poste de contrôle : sécurités et crans de vitesse en accès direct */
+.pilule-secu { margin: 6px 0 0; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.55); color: #d1fae5; font: 600 13px/1.2 inherit; cursor: pointer; }
+.pilule-secu[data-etat="off"] { background: #b91c1c; color: #fff; border-color: #fecaca; animation: pulse-secu 1.6s ease-in-out infinite; }
+.pilule-secu[hidden] { display: none; }
+@keyframes pulse-secu { 50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, .35); } }
+.cran-rapide { position: absolute; top: 84px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); backdrop-filter: blur(4px); }
+.cran-rapide[hidden] { display: none; }
+.cran-rapide button { border: 0; border-radius: 999px; padding: 6px 12px; background: transparent; color: #e5e7eb; font: 600 13px/1.2 inherit; cursor: pointer; }
+.cran-rapide button.actif { background: #2dd4bf; color: #04201c; }
+.cran-rapide button.turbo.actif { background: #f97316; color: #fff; }
+.video-poste .video-outils { top: 196px; flex-direction: row; flex-wrap: wrap; width: 196px; }
+.video-poste .video-outils button { width: 44px; height: 44px; font-size: 14px; }
+@media (max-width: 700px) { .cran-rapide { top: auto; bottom: 150px; } }

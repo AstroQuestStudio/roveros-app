@@ -1359,8 +1359,10 @@ function regleVitesse(v, envoyer = true) {
   poserTexte($('#vitesse-pilotage'), texteVitesse(v));
   poserTexte($('#bar-vmax'), `max ${v.toFixed(2).replace('.', ',').replace(/0$/, '')}`);
   $$('#seg-vitesse button').forEach((b) => b.classList.toggle('actif', Math.abs(Number(b.dataset.v) - v) < 0.005));
+  $$('#cran-rapide button').forEach((b) => b.classList.toggle('actif', Math.abs(Number(b.dataset.v) - v) < 0.005));
   if (envoyer) envoyerVitesse();
 }
+$$('#cran-rapide button').forEach((b) => b.addEventListener('click', () => { regleVitesse(Number(b.dataset.v)); vibrer(10); }));
 $$('#seg-vitesse button').forEach((b) => b.addEventListener('click', () => { regleVitesse(Number(b.dataset.v)); vibrer(10); }));
 $('#vitesse').addEventListener('input', (ev) => regleVitesse(Number(ev.target.value)));
 regleVitesse(PREF.vitesse, false);
@@ -1497,6 +1499,11 @@ function majSecurites() {
   if (connecte && etat === 'inconnu' && reglages.params.size > 0 && performance.now() - (S.tConnexion ?? 0) > 3500) etat = 'absent';
   const sw = $('#sw-securites');
   const coupees = etat === 'coupees' || etat === 'partielles';
+  const pilule = $('#btn-secu-rapide');
+  pilule.hidden = !connecte || etat === 'inconnu' || etat === 'absent';
+  pilule.dataset.etat = coupees ? 'off' : 'on';
+  pilule.textContent = coupees ? '🛡 SÉCURITÉS OFF' : '🛡 Sécurités ON';
+  $('#cran-rapide').hidden = !(S.transport?.nom === 'relais' && connecte);
   sw.setAttribute('aria-checked', String(!coupees));
   sw.disabled = !connecte || etat === 'inconnu' || etat === 'absent' || S.securitesEnCours;
   poserTexte($('#securites-detail'), etat === 'absent' ? 'non disponible sur ce rover' : S.securitesEnCours ? 'vérification…' : (ETIQUETTES_SECURITES[etat] ?? ''));
@@ -1568,6 +1575,7 @@ function basculerSecurites(actives) {
   }, 1800);
   vibrer(actives ? 15 : [40, 40, 40]);
 }
+$('#btn-secu-rapide').addEventListener('click', () => basculerSecurites($('#btn-secu-rapide').dataset.etat === 'off'));
 $('#sw-securites').addEventListener('click', () => basculerSecurites($('#sw-securites').getAttribute('aria-checked') !== 'true'));
 $('#btn-securites-remettre').addEventListener('click', () => basculerSecurites(true));
 $('#sw-reflexe').addEventListener('click', () => {
