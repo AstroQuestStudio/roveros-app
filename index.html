@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <div id="bandeau-maj" class="bandeau-maj" role="status" hidden><span>Une nouvelle version est prête.</span> <button type="button" class="bouton plein" id="maj-recharger">Recharger</button></div>
 <div id="app" data-vue="pilotage" data-menu="ouvert">
 
   <!-- ===== Menu latéral (paysage) : repliable avec « ===== -->
@@ -624,6 +625,7 @@
       <span class="choix-textes"><strong>Relayer ce rover vers un PC</strong><small>Ce téléphone reste sur le rover et prolonge sa liaison par le Wi-Fi</small></span>
     </button>
     <button type="button" class="bouton discret-bouton" id="cx-deconnecter" hidden>Se déconnecter</button>
+    <p class="note" id="cx-version"></p>
   </dialog>
 
   <!-- ===== Relais : côté téléphone ===== -->

@@ -1,14 +1,13 @@
 // sw.js — service worker : garde tous les fichiers de l'application en cache pour qu'elle
-// fonctionne hors ligne une fois ouverte. Stratégie : on répond depuis le cache, et on
-// rafraîchit le cache en arrière-plan quand le réseau répond (la version à jour sert à l'ouverture suivante).
-// Quand vous modifiez un fichier, changez VERSION ci-dessous pour renouveler le cache.
+// fonctionne hors ligne une fois ouverte. Stratégie : réseau d'abord (la dernière version, toujours), cache en secours.
+// Quand vous modifiez un fichier, changez VERSION ci-dessous (et js/version.js : un test vérifie qu'ils concordent).
 
-const VERSION = 'roveros-v17';
+const VERSION = 'roveros-v18';
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/bord.js', 'js/carte.js', 'js/faux-rover.js', 'js/figures.js', 'js/figures-panneau.js', 'js/firmware.js', 'js/icones.js', 'js/inclinaison.js',
   'js/journal.js', 'js/maj.js', 'js/manettes.js', 'js/protocole.js', 'js/qr.js', 'js/reglages.js', 'js/transport.js',
-  'js/diagnostic.js', 'js/trace.js', 'js/latence.js', 'js/lissage.js', 'js/contours.js', 'js/patrouille.js', 'js/materiel.js', 'js/carte-globale.js', 'js/repere.js', 'js/gabarit.js', 'js/vitesse.js', 'js/transport-ble.js', 'js/transport-demo.js', 'js/transport-ws.js', 'js/transport-relais.js', 'js/relais.js', 'js/relais-rtc.js', 'js/relais-code.js', 'js/relais-regles.js', 'js/utile.js', 'js/course.js', 'js/course-ui.js', 'js/demo.js',
+  'js/diagnostic.js', 'js/trace.js', 'js/latence.js', 'js/lissage.js', 'js/contours.js', 'js/patrouille.js', 'js/materiel.js', 'js/carte-globale.js', 'js/repere.js', 'js/gabarit.js', 'js/vitesse.js', 'js/transport-ble.js', 'js/transport-demo.js', 'js/transport-ws.js', 'js/transport-relais.js', 'js/relais.js', 'js/relais-rtc.js', 'js/relais-code.js', 'js/relais-regles.js', 'js/version.js', 'js/utile.js', 'js/course.js', 'js/course-ui.js', 'js/demo.js',
   'css/polices/geist-latin-wght-normal.woff2', 'css/polices/geist-mono-latin-wght-normal.woff2',
   'icones/icone.svg', 'icones/icone-192.png', 'icones/icone-512.png', 'icones/icone-masquable-512.png',
 ];
@@ -28,14 +27,18 @@ self.addEventListener('activate', (ev) => {
 self.addEventListener('fetch', (ev) => {
   const req = ev.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // Réseau d'abord (toujours la dernière version quand on est en ligne), cache en secours (hors ligne ou réseau lent :
+  // au bout de 4 s on sert la copie gardée). `no-cache` : le navigateur revalide au lieu de resservir une vieille copie.
   ev.respondWith(
     caches.open(VERSION).then(async (cache) => {
       const memo = await cache.match(req, { ignoreSearch: true });
-      const reseau = fetch(req).then((rep) => {
+      const reseau = fetch(req, { cache: 'no-cache' }).then((rep) => {
         if (rep.ok) cache.put(req, rep.clone());
         return rep;
-      }).catch(() => memo);
-      return memo || reseau;
+      });
+      if (!memo) return reseau;
+      const delai = new Promise((resolve) => setTimeout(() => resolve(memo), 4000));
+      return Promise.race([reseau.catch(() => memo), delai]);
     }),
   );
 });

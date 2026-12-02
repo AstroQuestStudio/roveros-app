@@ -9,6 +9,7 @@ import { TransportWs, normaliserUrlWs } from './transport-ws.js';
 import { TransportDemo, alimenterDemoJournal } from './transport-demo.js';
 import { TransportRelais } from './transport-relais.js';
 import { Relais } from './relais.js';
+import { VERSION_APP } from './version.js';
 import { VueCarte, formaterDistance } from './carte.js';
 import { Manette, Clavier, Pilote, toucheArret } from './manettes.js';
 import { Inclinaison } from './inclinaison.js';
@@ -2022,6 +2023,7 @@ function ouvrirConnexion() {
   const sansBle = !bluetoothDisponible();
   $('#cx-sans-ble').hidden = !sansBle;
   $('#cx-ble').disabled = sansBle;
+  poserTexte($('#cx-version'), `Version de l'application : ${VERSION_APP}`);
   $('#cx-deconnecter').hidden = !(S.transport && S.transport.etat !== 'deconnecte');
   $('#cx-relais').hidden = !(S.transport?.connecte && S.transport.nom !== 'relais' && typeof RTCPeerConnection !== 'undefined');
   $('#cx-ws-note').hidden = !(location.protocol === 'https:' && !/^(localhost|127\.)/.test(location.hostname));
@@ -2136,7 +2138,22 @@ if (simUrl) {
 
 // Fonctionnement hors ligne : le service worker garde les fichiers en cache.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // Mise à jour : à chaque ouverture et chaque retour au premier plan, on cherche une nouvelle version. Quand elle est
+  // prête, on recharge tout de suite si aucun rover n'est connecté, sinon on propose un bouton (recharger coupe la liaison).
+  let dejaCharge = !!navigator.serviceWorker.controller;
+  let rechargement = false;
+  const recharger = () => { if (!rechargement) { rechargement = true; location.reload(); } };
+  const proposerMaj = () => {
+    if (!S.transport?.connecte) { recharger(); return; }
+    $('#bandeau-maj').hidden = false;
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (dejaCharge) proposerMaj(); dejaCharge = true; });
+  $('#maj-recharger').addEventListener('click', recharger);
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').then((reg) => {
+    const chercher = () => reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) chercher(); });
+    setInterval(chercher, 10 * 60 * 1000);
+  }).catch(() => {}));
 }
 
 // Pour les curieux : l'objet est accessible depuis la console du navigateur (window.roveros).
