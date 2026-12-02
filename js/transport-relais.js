@@ -12,6 +12,9 @@ import { RecepteurVideo } from './relais-video.js';
 export class TransportRelais extends Transport {
   constructor() {
     super('relais');
+    // Le téléphone remet lui-même les ordres au rythme du Bluetooth (et ne garde que la dernière manette) : inutile de les
+    // espacer de 41 ms ici, ça ajoutait jusqu'à 41 ms de retard à chaque ordre.
+    this.intervalleMin = 12;
     this.session = new SessionMqtt({ role: 'poste' });
     this.code = '';
     this.roverPresent = false;

@@ -31,6 +31,7 @@ export class Transport extends EventTarget {
     this.nom = nom; // 'ble' | 'ws' | 'demo'
     this.etat = 'deconnecte';
     this._file = [];
+    this.intervalleMin = INTERVALLE_MIN_MS; // espacement entre deux écritures (le relais, lui, n'en a pas besoin : 12 ms)
     this._minuterie = null;
     this._dernierEnvoi = -Infinity;
     this._ecritureEnCours = false;
@@ -109,7 +110,7 @@ export class Transport extends EventTarget {
   _pomper() {
     if (this._minuterie !== null || this._ecritureEnCours || this._file.length === 0) return;
     const suivant = this._file[0];
-    const attente = suivant?.rapide ? 0 : Math.max(0, this._dernierEnvoi + INTERVALLE_MIN_MS - performance.now());
+    const attente = suivant?.rapide ? 0 : Math.max(0, this._dernierEnvoi + this.intervalleMin - performance.now());
     const lancer = async () => {
       this._minuterie = null;
       if (this._ecritureEnCours) return; // l'écriture en cours relancera la pompe en finissant

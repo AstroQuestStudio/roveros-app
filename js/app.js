@@ -540,6 +540,7 @@ function afficherDetailLiaison() {
 // ============================================================================
 
 function surTrame(octets) {
+  if (S.leger) return; // téléphone relais actif : les trames partent au PC (relais.js), on ne les décode ni ne les dessine ici
   const m = decoder(octets); // ne lève jamais d'exception ; null si illisible
   if (!m) return;
   switch (m.type) {
@@ -2086,6 +2087,21 @@ function noterRelais(prefixe, texte) {
   if (l.length > 8) l.shift();
   $(`#${prefixe}-journal`).replaceChildren(...l.map((x) => { const li = document.createElement('li'); li.textContent = `${x.t}  ${x.texte}`; return li; }));
 }
+/**
+ * Téléphone posé sur le rover : tant que le PC pilote, ce téléphone ne dessine plus la carte ni ne décode la télémétrie (le PC le
+ * fait). Sinon la boucle de dessin à 60 i/s et le décodage des 20 trames/s se disputent le même fil d'exécution que le transfert
+ * des ordres et la vidéo : retards et pointes de plusieurs centaines de ms (vu sur le vrai téléphone).
+ */
+function modeLeger(actif) {
+  if (!!S.leger === actif) return;
+  S.leger = actif;
+  document.body.classList.toggle('relais-leger', actif);
+  $('#bandeau-relais').hidden = !actif;
+  if (actif) { carte.arreter(); bord.arreter(); }
+  else if ($('#vue-pilotage').classList.contains('actif')) { carte.demarrer(); carte.redimensionner(); }
+}
+window.__dbg.leger = modeLeger;
+$('#bandeau-relais-ouvrir').addEventListener('click', () => ouvrirFeuille(dlgRelais));
 const codeSaisi = (id) => {
   const v = $(id).value.trim() || CODE_PAR_DEFAUT;
   stocker('relais-code', v);
@@ -2186,6 +2202,8 @@ async function preparerRelais() {
     if (d.message) dernierMsgRelais = d.message;
     poserTexte($('#rl-etat'), `${dernierMsgRelais}${d.refusees ? ` (${d.refusees} ordre(s) du PC bloqué(s), dernier : ${d.dernierRefus})` : ''}`);
     $('#rl-arreter').hidden = d.etat === 'arrete';
+    modeLeger(d.etat === 'actif');
+    poserTexte($('#bandeau-relais-texte'), `Relais actif · code ${relais?.code ?? ''} · le PC pilote`);
     if (d.etat === 'actif' && d.message.startsWith('PC connecté')) afficherToast('ok', 'PC connecté au rover');
   });
   $('#rl-arreter').hidden = false;
