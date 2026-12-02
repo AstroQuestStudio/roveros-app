@@ -41,7 +41,7 @@ test('écoute : l\'âge vient de l\'horloge du relais, les lignes coupées en de
     return { ok: true, body: new ReadableStream({ start() { /* reste ouvert */ } }) };
   };
   const arret = ecouter('0001', { depuis: '2m', surMessage: (m) => recus.push(m) }, fetchFn);
-  await new Promise((r) => setTimeout(r, 1300)); // le flux 1 se termine, l'écoute se rouvre
+  for (let i = 0; i < 100 && appels.length < 2; i++) await new Promise((r) => setTimeout(r, 50)); // le flux 1 se termine, l'écoute se rouvre
   arret();
   assert.deepEqual(recus.map((m) => [m.id, m.message, m.ageS]), [['a', 'RV1.o.zzz', 60]]);
   assert.match(appels[0], /since=2m/);
