@@ -36,13 +36,35 @@ export class Relais extends EventTarget {
   /** Se connecte au relais avec ce code et attend le PC. */
   async demarrer(code) {
     this.code = String(code);
+    this._lier();
+    this.etat = 'attente';
+    this._signaler(`Connexion au relais Internet (code ${this.code})…`);
+    this._dernierRelaisOuvert = performance.now();
+    // Filet : si AUCUN relais n'est joignable pendant 45 s (changements de réseau en série, état bloqué), on reconstruit toute
+    // la session à neuf : nouvelles connexions, nouveaux délais, plus rien d'hérité.
+    clearInterval(this._filet);
+    this._filet = setInterval(() => {
+      if (this.etat === 'arrete') { clearInterval(this._filet); return; }
+      if (this.session.ouvert) this._dernierRelaisOuvert = performance.now();
+      else if (performance.now() - this._dernierRelaisOuvert > 45000) this._reconstruireSession();
+    }, 5000);
+    await this.session.demarrer(code);
+  }
+
+  _lier() {
     this.session.addEventListener('journal', (ev) => this._signaler(ev.detail));
     this.session.addEventListener('ouvert', () => this._relaisOuvert());
     this.session.addEventListener('ferme', () => this._relaisPerdu());
     this.session.addEventListener('trame', (ev) => this._depuisPoste(ev.detail));
-    this.etat = 'attente';
-    this._signaler(`Connexion au relais Internet (code ${this.code})…`);
-    await this.session.demarrer(code);
+  }
+
+  async _reconstruireSession() {
+    this._signaler('Aucun relais joignable depuis 45 s : tout est reconstruit…');
+    this._dernierRelaisOuvert = performance.now();
+    this.session.fermer();
+    this.session = new SessionMqtt({ role: 'telephone' });
+    this._lier();
+    await this.session.demarrer(this.code);
   }
 
   _relaisOuvert() {
@@ -163,6 +185,7 @@ export class Relais extends EventTarget {
     this._arreterRover(3);
     this._retirerEcouteurs();
     clearInterval(this._minuterie);
+    clearInterval(this._filet);
     this.etat = 'arrete';
     this.emetteur?.fermer();
     this.session.fermer();

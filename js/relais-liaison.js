@@ -23,13 +23,13 @@ export async function empreinte(texte) {
 
 /** Sujets de la voie de secours : { emission, reception } selon le rôle ('telephone' ou 'poste'). */
 export function sujetsSecours(hash, role) {
-  const base = `roveros/v1/${hash}`;
+  const base = `roveros/v2/${hash}`;
   return role === 'telephone' ? { emission: `${base}/tel`, reception: `${base}/pc` } : { emission: `${base}/pc`, reception: `${base}/tel` };
 }
 
 /** Sujets du retour vidéo (connexion séparée de celle des commandes) : le téléphone publie « video », le poste l'écoute. */
 export function sujetsVideo(hash, role) {
-  const base = `roveros/v1/${hash}`;
+  const base = `roveros/v2/${hash}`;
   return role === 'telephone' ? { emission: `${base}/video`, reception: `${base}/videoctl` } : { emission: `${base}/videoctl`, reception: `${base}/video` };
 }
 

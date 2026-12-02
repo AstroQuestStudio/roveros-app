@@ -16,6 +16,23 @@ import { empreinte, sujetsSecours, sujetsVideo } from './relais-liaison.js';
 
 const FENETRE_DOUBLONS = 256;
 
+/**
+ * Délai avant la prochaine tentative de connexion à un relais : 0,6 s, 1,2 s, 2,4 s… jusqu'à 30 s, avec un peu de hasard.
+ * Reconnecter chaque seconde sur un réseau qui bat de l'aile (changements de point d'accès, zones sans couverture) fait bannir
+ * l'adresse par les relais publics : « impossible de se reconnecter » au bout de plusieurs changements.
+ */
+export function delaiReconnexion(echecs, aleatoire = Math.random()) {
+  const base = Math.min(30000, 600 * 2 ** Math.min(Math.max(echecs, 0), 6));
+  return Math.round(base * (0.7 + 0.6 * aleatoire));
+}
+
+/** Description lisible du réseau actuel (pour le journal) : « wifi », « 4g »… */
+export function descriptionReseau() {
+  const c = typeof navigator !== 'undefined' ? navigator.connection : null;
+  if (!c) return typeof navigator !== 'undefined' && navigator.onLine === false ? 'hors ligne' : 'réseau inconnu';
+  return [c.type, c.effectiveType].filter(Boolean).join(' ') || 'réseau';
+}
+
 export class SessionMqtt extends EventTarget {
   /**
    * @param {object} o
@@ -33,8 +50,14 @@ export class SessionMqtt extends EventTarget {
     this._voulu = false;
     this._code = null;
     this._seq = 0;
+    // Identifiant de CETTE session (hasard) : quand un côté se reconstruit ses numéros repartent de 0, et l'autre jetait alors tout
+    // comme doublon pendant 10 à 20 s (« impossible de se reconnecter »). Un nouvel identifiant vide le filtre de doublons.
+    this._epoque = Math.floor(Math.random() * 256);
+    this._epoqueDistante = -1;
     this._vus = new Set();
     this._ordreVus = [];
+    this._echecs = new Array(relais.length).fill(0);
+    this._reveil = 0; // instant du dernier changement de réseau : les tentatives suivantes sont rapides
     this.dernierRelais = 0; // indice du relais qui a livré la dernière trame (sert à choisir le relais de la vidéo)
     this.arrivees = new Array(relais.length).fill(0);
   }
@@ -65,7 +88,9 @@ export class SessionMqtt extends EventTarget {
   /** Coupe toutes les connexions : la boucle de chaque relais les rétablit aussitôt. */
   reconnecter() {
     if (!this._voulu) return;
-    this._noter('Réseau changé ou retrouvé : reconnexion aux relais…');
+    this._noter(`Réseau changé ou retrouvé (${descriptionReseau()}) : reconnexion aux relais…`);
+    this._echecs.fill(0);
+    this._reveil = performance.now();
     for (const c of this.canaux) c.canal.fermer();
   }
 
@@ -85,11 +110,15 @@ export class SessionMqtt extends EventTarget {
       });
       canal.addEventListener('trame', (ev) => this._recevoir(ev.detail, indice));
       canal.addEventListener('ferme', () => { entree.ouvert = false; this._majEtat(); tombe(); });
+      const debut = performance.now();
       const ok = await canal.ouvrir();
       if (!ok) { entree.ouvert = false; tombe(); }
       await fin;
       if (!this._voulu) return;
-      await new Promise((r) => setTimeout(r, ok ? 800 : 4000));
+      // connexion restée plus de 30 s : le réseau était bon, on repart de zéro ; sinon l'attente s'allonge
+      this._echecs[indice] = ok && performance.now() - debut > 30000 ? 0 : this._echecs[indice] + 1;
+      const rapide = performance.now() - this._reveil < 4000;
+      await new Promise((r) => setTimeout(r, rapide ? 300 : delaiReconnexion(this._echecs[indice] - 1)));
     }
   }
 
@@ -101,15 +130,17 @@ export class SessionMqtt extends EventTarget {
 
   _recevoir(octets, indice) {
     if (!this.avecSequence) { this.dispatchEvent(new CustomEvent('trame', { detail: octets })); return; }
-    if (octets.length < 3) return;
-    const seq = (octets[0] << 8) | octets[1];
+    if (octets.length < 4) return;
+    const epoque = octets[0];
+    const seq = (octets[1] << 8) | octets[2];
     this.arrivees[indice]++;
+    if (epoque !== this._epoqueDistante) { this._epoqueDistante = epoque; this._vus.clear(); this._ordreVus = []; }
     if (this._vus.has(seq)) return; // la même trame est déjà arrivée par un autre relais (plus rapide)
     this._vus.add(seq);
     this._ordreVus.push(seq);
     if (this._ordreVus.length > FENETRE_DOUBLONS) this._vus.delete(this._ordreVus.shift());
     this.dernierRelais = indice;
-    this.dispatchEvent(new CustomEvent('trame', { detail: octets.subarray(2) }));
+    this.dispatchEvent(new CustomEvent('trame', { detail: octets.subarray(3) }));
   }
 
   /**
@@ -126,10 +157,11 @@ export class SessionMqtt extends EventTarget {
     let paquet = trame;
     if (this.avecSequence) {
       this._seq = (this._seq + 1) & 0xffff;
-      paquet = new Uint8Array(trame.length + 2);
-      paquet[0] = this._seq >> 8;
-      paquet[1] = this._seq & 0xff;
-      paquet.set(trame, 2);
+      paquet = new Uint8Array(trame.length + 3);
+      paquet[0] = this._epoque;
+      paquet[1] = this._seq >> 8;
+      paquet[2] = this._seq & 0xff;
+      paquet.set(trame, 3);
     }
     let ok = false;
     for (const c of this.canaux) if (c.ouvert && c.canal.envoyer(paquet)) ok = true;

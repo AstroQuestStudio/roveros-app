@@ -16,6 +16,7 @@ export class TransportRelais extends Transport {
     // espacer de 41 ms ici, ça ajoutait jusqu'à 41 ms de retard à chaque ordre.
     this.intervalleMin = 12;
     this.session = new SessionMqtt({ role: 'poste' });
+    this._lierSession();
     this.code = '';
     this.roverPresent = false;
     this._voulu = false;
@@ -26,6 +27,10 @@ export class TransportRelais extends Transport {
     this._veille = null;
     this._videoVoulu = false;
     this._relanceVideo = null;
+
+  }
+
+  _lierSession() {
     this.session.addEventListener('journal', (ev) => { if (this._voulu && this.etat !== 'connecte') this._changerEtat('connexion', ev.detail); });
     this.session.addEventListener('ouvert', () => {
       if (!this._voulu) return;
@@ -49,8 +54,12 @@ export class TransportRelais extends Transport {
     // pendant 5 s (le rover envoie 20 trames d'état par seconde) la liaison est morte : on refait les connexions.
     clearInterval(this._veille);
     this._derniereTrame = performance.now();
+    this._dernierRelaisOuvert = performance.now();
     this._veille = setInterval(() => {
       if (!this._voulu) return;
+      // Filet : aucun relais joignable depuis 45 s -> on reconstruit toute la session à neuf (plus rien d'hérité).
+      if (this.session.ouvert) this._dernierRelaisOuvert = performance.now();
+      else if (performance.now() - this._dernierRelaisOuvert > 45000) this._reconstruire();
       if (this.etat === 'connecte') {
         this.session.envoyer(Uint8Array.of(T_HELLO));
         if (performance.now() - this._derniereTrame > 5000) {
@@ -66,6 +75,16 @@ export class TransportRelais extends Transport {
   }
 
   async connecter() { /* tout se fait dans rejoindre() */ }
+
+  async _reconstruire() {
+    this._dernierRelaisOuvert = performance.now();
+    this._changerEtat('reconnexion', 'Aucun relais joignable depuis 45 s : tout est reconstruit…');
+    this.session.fermer();
+    this.session = new SessionMqtt({ role: 'poste' });
+    this._lierSession();
+    this._vuTelephone = false;
+    await this.session.demarrer(this.code);
+  }
 
   /**
    * Retour vidéo du téléphone : `surImage(blob)` reçoit chaque image JPEG. Le téléphone ne filme que tant qu'on le demande ;
