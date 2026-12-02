@@ -8,7 +8,7 @@ import { TransportBle, bluetoothDisponible } from './transport-ble.js';
 import { TransportWs, normaliserUrlWs } from './transport-ws.js';
 import { TransportDemo, alimenterDemoJournal } from './transport-demo.js';
 import { VueCarte, formaterDistance } from './carte.js';
-import { Manette, Clavier, Pilote } from './manettes.js';
+import { Manette, Clavier, Pilote, toucheArret } from './manettes.js';
 import { Inclinaison } from './inclinaison.js';
 import { Reglages, validerNomRover, lirePwmMax, commandePwmMax } from './reglages.js';
 import { TableauDeBord, SuiviTension, barresSignal } from './bord.js';
@@ -1450,7 +1450,7 @@ document.addEventListener('contextmenu', (ev) => { if (!ev.target.closest('input
 window.addEventListener('keydown', (ev) => {
   const champ = ev.target?.tagName === 'INPUT' || ev.target?.tagName === 'TEXTAREA';
   if (ev.key === 'Escape') { if ($('dialog[open]')) fermerFeuilles(); else declencherUrgence(); }
-  if (ev.key === ' ' && !champ && !ev.repeat && ev.target?.tagName !== 'BUTTON') { ev.preventDefault(); courseJeu.arreter(performance.now()); if (!S.urgence.actif) S.transport?.envoyer(encoderStop()); }
+  if (toucheArret(ev) && !champ && !ev.repeat && ev.target?.tagName !== 'BUTTON') { ev.preventDefault(); courseJeu.arreter(performance.now()); if (!S.urgence.actif) S.transport?.envoyer(encoderStop()); }
 });
 
 // Quand l'application passe en arrière-plan, on lâche tout : le rover s'arrête.

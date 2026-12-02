@@ -174,14 +174,33 @@ export class Manette {
 
 // ---------- Clavier ----------
 
+/** Pavé numérique (par `ev.code`, donc avec ou sans verrouillage numérique) : 8/2 avant/arrière, 4/6 gauche/droite, 7/9 rotation. */
+const NOMS_PAVE = {
+  Numpad8: 'avant', Numpad2: 'arriere', Numpad4: 'gauche', Numpad6: 'droite', Numpad7: 'tourneG', Numpad9: 'tourneD',
+};
+
+/** Action de pilotage portée par une touche (`avant`, `arriere`, `gauche`, `droite`, `tourneG`, `tourneD`) ou null. */
+export function actionTouche(ev) {
+  const pave = NOMS_PAVE[ev.code];
+  if (pave) return pave;
+  return Clavier.NOMS[ev.key] ?? Clavier.NOMS[String(ev.key).toLowerCase()] ?? null;
+}
+
+/** Touche d'arrêt franc : espace ou 5 du pavé numérique (déjà gérée par l'application : voir app.js). */
+export function toucheArret(ev) {
+  return ev.key === ' ' || ev.code === 'Numpad5';
+}
+
 export class Clavier {
   /** surChangement(x, y, w) : x droite +, y avant +, w rotation horaire + (valeurs −1, 0 ou 1). */
   constructor(surChangement) {
-    this.touches = new Set();
+    // touche physique (ev.code) -> action : relâcher une touche retire SON action, même si le verrouillage numérique a changé
+    // entre-temps, et deux touches pour la même action (flèche haut + 8) ne se gênent pas.
+    this.codes = new Map();
     this.surChangement = surChangement;
     window.addEventListener('keydown', (ev) => this._touche(ev, true));
     window.addEventListener('keyup', (ev) => this._touche(ev, false));
-    window.addEventListener('blur', () => { this.touches.clear(); this._signaler(); });
+    window.addEventListener('blur', () => { this.codes.clear(); this._signaler(); });
   }
 
   static NOMS = {
@@ -192,19 +211,27 @@ export class Clavier {
     a: 'tourneG', e: 'tourneD',
   };
 
+  get touches() { return new Set(this.codes.values()); }
+
   _touche(ev, appuyee) {
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) { if (!appuyee) this._lacher(ev); return; }
     // On ne vole pas les touches quand on tape dans un champ de saisie.
     const cible = ev.target;
     if (cible && (cible.tagName === 'INPUT' || cible.tagName === 'TEXTAREA' || cible.isContentEditable)) {
-      if (!appuyee) this.touches.clear();
+      if (!appuyee) { this.codes.clear(); this._signaler(); }
       return;
     }
-    const nom = Clavier.NOMS[ev.key] ?? Clavier.NOMS[String(ev.key).toLowerCase()];
+    if (!appuyee) { this._lacher(ev); return; }
+    const nom = actionTouche(ev);
     if (!nom) return;
     ev.preventDefault();
-    if (appuyee) this.touches.add(nom); else this.touches.delete(nom);
+    this.codes.set(ev.code || ev.key, nom);
     this._signaler();
+  }
+
+  _lacher(ev) {
+    const cle = ev.code || ev.key;
+    if (this.codes.delete(cle)) { ev.preventDefault?.(); this._signaler(); }
   }
 
   _signaler() {
