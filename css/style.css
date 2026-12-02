@@ -992,3 +992,7 @@ body.relais-leger #vue-pilotage .carte-zone, body.relais-leger .etat-bloc { visi
 .video-outils { display: flex; flex-wrap: wrap; gap: 8px; max-width: 250px; }
 .video-outils[hidden] { display: none; }
 .video-outils button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 1; cursor: pointer; }
+.rangee-hud { display: flex; gap: 8px; pointer-events: none; }
+.rangee-hud > button { pointer-events: auto; }
+.btn-camera { border-color: #60a5fa; }
+.btn-camera[data-etat="off"] { border-color: #6b7280; opacity: .75; }

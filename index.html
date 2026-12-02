@@ -126,7 +126,10 @@
           <span class="bandeau-texte" id="bandeau-texte">Sécurités obstacles COUPÉES : le rover ne s'arrêtera pas devant un mur</span>
           <button type="button" class="bandeau-bouton" id="btn-securites-remettre">Remettre</button>
         </div>
-        <button type="button" class="bouclier-secu" id="btn-secu-rapide" data-etat="on" hidden title="Sécurités obstacles (ON : le rover freine devant ce que le sonar voit). Un clic les coupe ou les remet.">🛡<small>ON</small></button>
+        <div class="rangee-hud">
+          <button type="button" class="bouclier-secu" id="btn-secu-rapide" data-etat="on" hidden title="Sécurités obstacles (ON : le rover freine devant ce que le sonar voit). Un clic les coupe ou les remet.">🛡<small>ON</small></button>
+          <button type="button" class="bouclier-secu btn-camera" id="btn-video" hidden title="Afficher ou masquer la caméra du téléphone">📹</button>
+        </div>
         <div class="ligne-etat" id="ligne-etat" data-niveau="neutre" role="status" aria-live="polite">
           <span class="ligne-etat-point" aria-hidden="true"></span>
           <span class="ligne-etat-texte" id="ligne-etat-texte">Pas de rover connecté</span>

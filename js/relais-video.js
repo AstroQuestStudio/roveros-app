@@ -111,6 +111,8 @@ export class EmetteurVideo extends EventTarget {
     this._encodeur = null;
     this._lecteur = null;
     this._cleDemandee = true;
+    this._dernierEnvoi = 0;
+    this._garde = null;
     this._adapt = null;
     this._calmes = 0;
     this.cameras = [];
@@ -119,9 +121,37 @@ export class EmetteurVideo extends EventTarget {
 
   _noter(t) { this.dispatchEvent(new CustomEvent('journal', { detail: t })); }
 
+  /** Dernière image partie il y a plus de `ms` ms ? (caméra figée, encodeur arrêté, piste coupée par Android…) */
+  _fige(ms) { return performance.now() - this._dernierEnvoi > ms; }
+
+  /** Rouvre la caméra et l'encodeur sans toucher à la connexion. */
+  async _redemarrer() {
+    if (!this.actif || this._redemarrage) return;
+    this._redemarrage = true;
+    try {
+      this._arreterEncodeur();
+      clearTimeout(this._minuterie);
+      await this._ouvrirCamera();
+      this._dernierEnvoi = performance.now();
+      if (!(await this._lancerH264())) this._lancerJpeg();
+    } catch (e) {
+      this._noter(`Redémarrage de la caméra impossible (${e?.name ?? e}).`);
+    } finally { this._redemarrage = false; }
+  }
+
   async demarrer() {
-    if (this.actif) { this._cleDemandee = true; return; } // un poste qui arrive : nouvelle image clé
+    if (this.actif) {
+      // un poste arrive : nouvelle image clé ; et si rien ne part depuis 2 s la caméra est figée (écran éteint, autre appli, piste
+      // coupée) : on la redémarre, sinon le PC attend une vidéo qui ne viendra jamais
+      if (this._fige(2000)) { this._noter('Aucune image depuis 2 s : redémarrage de la caméra…'); await this._redemarrer(); } else this._cleDemandee = true;
+      return;
+    }
     this.actif = true;
+    this._dernierEnvoi = performance.now();
+    clearInterval(this._garde);
+    this._garde = setInterval(() => {
+      if (this.actif && this.session.ouvert && this._fige(4000)) { this._noter('Vidéo figée : redémarrage de la caméra…'); this._redemarrer(); }
+    }, 1500);
     if (!this._demarre) { this._demarre = true; await this.session.demarrer(this.code); }
     this._canvas = document.createElement('canvas');
     this._canvas.width = 400;
@@ -167,6 +197,7 @@ export class EmetteurVideo extends EventTarget {
     const r = piste?.getSettings?.() ?? {};
     this._noter(`Caméra : ${nom} (${r.width ?? '?'}×${r.height ?? '?'} à ${Math.round(r.frameRate ?? 0)} i/s).`);
     this.dispatchEvent(new CustomEvent('info', { detail: `${nom} ${r.width ?? ''}×${r.height ?? ''}` }));
+    piste?.addEventListener('ended', () => { if (this.actif) { this._noter('La caméra a été coupée (autre application ?) : redémarrage…'); this._redemarrer(); } });
   }
 
   // ---------------- H.264 ----------------
@@ -226,7 +257,7 @@ export class EmetteurVideo extends EventTarget {
     const msg = new Uint8Array(1 + chunk.byteLength);
     msg[0] = chunk.type === 'key' ? TYPE_CLE : TYPE_DELTA;
     chunk.copyTo(msg.subarray(1));
-    if (this.session.envoyer(msg)) this.envoyees++;
+    if (this.session.envoyer(msg)) { this.envoyees++; this._dernierEnvoi = performance.now(); }
   }
 
   _adapterDebit() {
@@ -285,7 +316,7 @@ export class EmetteurVideo extends EventTarget {
           }
           ctx.drawImage(this._video, 0, 0, this._canvas.width, this._canvas.height);
           const blob = await new Promise((r) => this._canvas.toBlob(r, 'image/jpeg', QUALITE));
-          if (blob && this.actif && this.session.envoyer(new Uint8Array(await blob.arrayBuffer()))) this.envoyees++;
+          if (blob && this.actif && this.session.envoyer(new Uint8Array(await blob.arrayBuffer()))) { this.envoyees++; this._dernierEnvoi = performance.now(); }
         }
       } catch { /* image perdue : la suivante arrive */ }
       this._minuterie = setTimeout(boucle, Math.max(10, INTERVALLE_JPEG_MS - (performance.now() - t0)));
@@ -321,6 +352,7 @@ export class EmetteurVideo extends EventTarget {
 
   arreter() {
     this.actif = false;
+    clearInterval(this._garde);
     clearTimeout(this._minuterie);
     clearInterval(this._motifTimer);
     this._arreterEncodeur();

@@ -1519,6 +1519,7 @@ function majSecurites() {
   pilule.dataset.etat = coupees ? 'off' : 'on';
   pilule.replaceChildren('🛡', Object.assign(document.createElement('small'), { textContent: coupees ? 'OFF' : 'ON' }));
   $('#cran-rapide').hidden = !(S.transport?.nom === 'relais' && connecte);
+  $('#btn-video').hidden = !(S.transport?.nom === 'relais' && connecte);
   sw.setAttribute('aria-checked', String(!coupees));
   sw.disabled = !connecte || etat === 'inconnu' || etat === 'absent' || S.securitesEnCours;
   poserTexte($('#securites-detail'), etat === 'absent' ? 'non disponible sur ce rover' : S.securitesEnCours ? 'vérification…' : (ETIQUETTES_SECURITES[etat] ?? ''));
@@ -2194,7 +2195,7 @@ function basculerVideo(actif) {
   t.demanderVideo(actif, afficherImageVideo);
   if (actif) { montrerVideo(true); $('#video-info').textContent = 'Démarrage de la caméra du téléphone…'; }
   if (!actif) montrerVideo(false);
-  stocker('video-poste', actif ? '1' : '0');
+  $('#btn-video').dataset.etat = actif ? 'on' : 'off';
 }
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
 $('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
@@ -2210,6 +2211,7 @@ appliquerCadre();
 $('#video-fps').textContent = '30'; // le bouton propose l'autre cadence
 $('#video-fps').addEventListener('click', () => { fpsVideo = fpsVideo >= 60 ? 30 : 60; $('#video-fps').textContent = fpsVideo >= 60 ? '30' : '60'; S.transport?.reglerFps?.(fpsVideo); });
 $('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reglageVideo().miroir ? '0' : '1'); });
+$('#btn-video').addEventListener('click', () => basculerVideo($('#video-poste').hidden));
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });
 
 $('#rl-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
@@ -2250,7 +2252,7 @@ function connecterPoste() {
   t.addEventListener('etat', (ev) => {
     const d = ev.detail;
     noterRelais('ps', d.message);
-    if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); fermerFeuilles(); if (lire('video-poste') !== '0') basculerVideo(true); }
+    if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); fermerFeuilles(); basculerVideo(true); }
     else if (d.message) poserTexte($('#ps-etat'), d.message);
   });
   utiliserTransport(t);
