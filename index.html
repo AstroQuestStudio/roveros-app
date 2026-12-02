@@ -631,19 +631,29 @@
   <!-- ===== Relais : côté téléphone ===== -->
   <dialog id="dlg-relais" class="feuille" aria-labelledby="rl-titre">
     <div class="feuille-tete">
-      <h2 id="rl-titre">Relayer ce rover vers un PC</h2>
+      <h2 id="rl-titre">Relayer vers un PC</h2>
       <button type="button" class="btn-icone" id="rl-fermer" aria-label="Fermer"></button>
     </div>
-    <p class="note">Gardez cette page ouverte et l'écran allumé sur le téléphone. Un seul PC à la fois ; il ne peut ni mettre à jour ni redémarrer le rover. Si le PC se tait, le rover s'arrête.</p>
-    <label class="note"><input type="checkbox" id="rl-internet"> Hors du Wi-Fi commun (via Internet : utilise le serveur STUN public de Google, qui voit l'adresse IP des deux appareils)</label>
-    <button type="button" class="bouton plein" id="rl-creer">1. Créer le code</button>
-    <label for="rl-offre" class="note">Code à copier sur le PC :</label>
-    <textarea id="rl-offre" rows="4" readonly spellcheck="false" aria-label="Code d'appairage à donner au PC"></textarea>
-    <div class="rangee-boutons"><button type="button" class="bouton" id="rl-copier">Copier</button><button type="button" class="bouton" id="rl-partager" hidden>Partager</button></div>
-    <label for="rl-reponse" class="note">2. Collez ici le code de réponse affiché par le PC :</label>
-    <textarea id="rl-reponse" rows="4" spellcheck="false" autocomplete="off" aria-label="Code de réponse du PC"></textarea>
-    <button type="button" class="bouton plein" id="rl-valider">Valider</button>
-    <p class="note" id="rl-etat" role="status">Pas de relais.</p>
+    <p class="note">Le téléphone reste sur le rover et sert de pont : le PC pilote le rover à travers lui. Gardez l'écran allumé et cette page ouverte.</p>
+    <ol class="etapes-relais">
+      <li id="rl-e1"><strong>Envoyez ce code au PC</strong>
+        <div class="rangee-boutons"><button type="button" class="bouton plein" id="rl-copier">Copier le code</button><button type="button" class="bouton" id="rl-partager" hidden>Partager…</button></div>
+        <small>Collez-le sur le PC (message à vous-même, e-mail, presse-papiers partagé…).</small>
+      </li>
+      <li id="rl-e2"><strong>Le PC vous donne une réponse : collez-la ici</strong>
+        <div class="rangee-boutons"><button type="button" class="bouton plein" id="rl-coller">Coller la réponse du PC</button></div>
+      </li>
+      <li id="rl-e3"><strong>Terminé</strong> <small id="rl-etat" role="status">Préparation…</small></li>
+    </ol>
+    <details class="relais-avance">
+      <summary>Options et dépannage</summary>
+      <label class="note"><input type="checkbox" id="rl-internet"> PC hors du Wi-Fi du téléphone (Internet, serveur STUN public de Google : voit l'adresse IP des deux appareils)</label>
+      <label for="rl-offre" class="note">Code (si « Copier » ne marche pas) :</label>
+      <textarea id="rl-offre" rows="3" readonly spellcheck="false" aria-label="Code d'appairage à donner au PC"></textarea>
+      <label for="rl-reponse" class="note">Réponse du PC (si « Coller » ne marche pas) :</label>
+      <textarea id="rl-reponse" rows="3" spellcheck="false" autocomplete="off" aria-label="Code de réponse du PC"></textarea>
+      <button type="button" class="bouton" id="rl-valider">Valider la réponse écrite</button>
+    </details>
     <button type="button" class="bouton discret-bouton" id="rl-arreter" hidden>Arrêter le relais</button>
   </dialog>
 
@@ -653,15 +663,25 @@
       <h2 id="ps-titre">Poste de contrôle</h2>
       <button type="button" class="btn-icone" id="ps-fermer" aria-label="Fermer"></button>
     </div>
-    <p class="note">Sur le téléphone posé sur le rover : Se connecter → « Relayer ce rover vers un PC » → « Créer le code ». Copiez ce code ici.</p>
-    <label class="note"><input type="checkbox" id="ps-internet"> Hors du Wi-Fi commun (via Internet, serveur STUN public de Google : cochez la même case sur le téléphone)</label>
-    <label for="ps-offre" class="note">1. Code du téléphone :</label>
-    <textarea id="ps-offre" rows="4" spellcheck="false" autocomplete="off" aria-label="Code du téléphone"></textarea>
-    <button type="button" class="bouton plein" id="ps-repondre">Générer la réponse</button>
-    <label for="ps-reponse" class="note">2. Code de réponse à coller sur le téléphone :</label>
-    <textarea id="ps-reponse" rows="4" readonly spellcheck="false" aria-label="Code de réponse à donner au téléphone"></textarea>
-    <div class="rangee-boutons"><button type="button" class="bouton" id="ps-copier">Copier</button></div>
-    <p class="note" id="ps-etat" role="status">En attente du code du téléphone.</p>
+    <p class="note">Pilotez le rover depuis ce PC, à travers un téléphone posé dessus (connecté au rover en Bluetooth).</p>
+    <ol class="etapes-relais">
+      <li id="ps-e1"><strong>Sur le téléphone</strong> : Se connecter → <em>Relayer ce rover vers un PC</em>. Copiez le code qu'il affiche, puis :
+        <div class="rangee-boutons"><button type="button" class="bouton plein" id="ps-coller">Coller le code du téléphone</button></div>
+      </li>
+      <li id="ps-e2"><strong>La réponse est copiée toute seule</strong> : envoyez-la au téléphone et touchez-y « Coller la réponse du PC ».
+        <div class="rangee-boutons"><button type="button" class="bouton" id="ps-copier">Copier la réponse à nouveau</button></div>
+      </li>
+      <li id="ps-e3"><strong>Terminé</strong> <small id="ps-etat" role="status">En attente du code du téléphone.</small></li>
+    </ol>
+    <details class="relais-avance">
+      <summary>Options et dépannage</summary>
+      <label class="note"><input type="checkbox" id="ps-internet"> PC hors du Wi-Fi du téléphone (Internet, serveur STUN public de Google : cochez la même case sur le téléphone)</label>
+      <label for="ps-offre" class="note">Code du téléphone (si « Coller » ne marche pas) :</label>
+      <textarea id="ps-offre" rows="3" spellcheck="false" autocomplete="off" aria-label="Code du téléphone"></textarea>
+      <button type="button" class="bouton" id="ps-repondre">Générer la réponse écrite</button>
+      <label for="ps-reponse" class="note">Réponse :</label>
+      <textarea id="ps-reponse" rows="3" readonly spellcheck="false" aria-label="Code de réponse à donner au téléphone"></textarea>
+    </details>
   </dialog>
 
   <!-- ===== Journal ===== -->
