@@ -26,5 +26,10 @@ export function rotationPour(v) {
  */
 export function commandesVitesse(v) {
   const vit = limiterVitesse(v);
-  return ['vitesse 100', `param v_max ${vit}`, `param v_rapide ${vit}`, `param w_max ${rotationPour(vit)}`];
+  const cmd = ['vitesse 100', `param v_max ${vit}`, `param v_rapide ${vit}`, `param w_max ${rotationPour(vit)}`];
+  // Dans une direction que la tête du sonar ne regarde pas (souvent l'avant, juste après un virage), le rover plafonne à
+  // `v_aveugle_man` (0,35 m/s) même à la manette : sans ceci, aucun cran au-dessus de 0,4 m/s n'était atteint.
+  // Le pilote regarde (vidéo, carte) et les sécurités du sonar restent actives. Réglage borné à 1 m/s par le rover.
+  if (vit > 0.35) cmd.push(`param v_aveugle_man ${Math.min(vit, 1)}`);
+  return cmd;
 }

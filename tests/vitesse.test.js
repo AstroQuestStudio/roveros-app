@@ -18,5 +18,7 @@ test('vitesse : la rotation suit de 1,5 à 4 rad/s, et 4,5 en turbo', () => {
 
 test('vitesse : v_rapide est réglé à la même valeur que v_max (sinon le rover dépasse le choix)', () => {
   const c = commandesVitesse(0.7);
-  assert.deepEqual(c, ['vitesse 100', 'param v_max 0.7', 'param v_rapide 0.7', 'param w_max 3.1']);
+  assert.deepEqual(c, ['vitesse 100', 'param v_max 0.7', 'param v_rapide 0.7', 'param w_max 3.1', 'param v_aveugle_man 0.7']);
+  assert.deepEqual(commandesVitesse(0.15), ['vitesse 100', 'param v_max 0.15', 'param v_rapide 0.15', 'param w_max 1.5'], 'lent : le plafond aveugle par défaut reste');
+  assert.ok(commandesVitesse(1.2).includes('param v_aveugle_man 1'), 'turbo : borné à 1 m/s, la limite du rover');
 });
