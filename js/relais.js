@@ -47,8 +47,18 @@ export class Relais extends EventTarget {
    * L'offre est republiée toutes les 50 s tant que personne n'a répondu ; au bout de 10 min l'attente s'arrête.
    */
   async annoncer(code) {
+    this._signaler('Autorisation du réseau local (micro : accepter si le téléphone le demande)…');
     const offre = await this.proposer();
-    const id = await publier(code, offre);
+    const aut = { accordee: 'accordée', refusee: 'refusée (adresse masquée : le Wi-Fi peut bloquer)', indisponible: 'indisponible' }[this.session.autorisation];
+    this._signaler(`Code d'appairage créé (autorisation réseau ${aut}).`);
+    let id;
+    try {
+      id = await publier(code, offre);
+    } catch (e) {
+      this._signaler(`Relais de rendez-vous injoignable : ${e.message}. Le réseau bloque peut-être ntfy.sh ; utilisez « Dépannage ».`);
+      throw e;
+    }
+    this._signaler(`Offre publiée sur le relais de rendez-vous (code ${code}). En attente du PC…`);
     let repondu = false;
     this._arretEcoute = ecouter(code, {
       depuis: id ?? '30s',
@@ -58,7 +68,7 @@ export class Relais extends EventTarget {
         this.accepterReponse(m.message).then(() => this._signaler('Réponse reçue, connexion avec le PC…'))
           .catch((e) => { repondu = false; this._signaler(`Réponse inutilisable : ${e.message}`); });
       },
-      surErreur: () => this._signaler('Relais de rendez-vous injoignable, nouvelle tentative…'),
+      surErreur: (e) => this._signaler(`Écoute du relais de rendez-vous interrompue (${e?.message ?? e}), nouvelle tentative…`),
     });
     this._republier = setInterval(() => {
       if (this.etat === 'attente') publier(code, offre).catch(() => {});

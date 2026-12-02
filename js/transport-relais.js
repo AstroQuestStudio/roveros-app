@@ -67,7 +67,7 @@ export class TransportRelais extends Transport {
     this._arretEcoute = ecouter(code, {
       depuis: '2m',
       surMessage: (m) => { vus.push(m); this._reessayer(); },
-      surErreur: () => this._changerEtat('connexion', 'Relais de rendez-vous injoignable, nouvelle tentative…'),
+      surErreur: (e) => this._changerEtat('connexion', `Relais de rendez-vous injoignable (${e?.message ?? e}), nouvelle tentative…`),
     });
     setTimeout(() => {
       if (this._voulu && !this.session.ouvert) { this._arretEcoute?.(); this._voulu = false; this._changerEtat('erreur', `Aucun téléphone n'a répondu au code ${code} en 3 minutes`); }

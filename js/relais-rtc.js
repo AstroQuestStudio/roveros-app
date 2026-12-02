@@ -23,6 +23,30 @@ export function compterCandidats(sdp) {
   return c;
 }
 
+let autorisationReseau = null;
+
+/**
+ * Chrome cache l'adresse du réseau local (il met un nom « .local » à la place) tant que la page n'a pas la permission du
+ * micro ou de la caméra. Or ces noms ne se résolvent pas sur beaucoup de Wi-Fi (multidiffusion bloquée) : téléphone et PC
+ * ne se trouvent pas. On demande donc la permission du micro UNE fois, puis on coupe aussitôt le micro : rien n'est enregistré.
+ * Renvoie 'accordee' | 'refusee' | 'indisponible'.
+ */
+export async function demasquerReseau() {
+  if (autorisationReseau) return autorisationReseau;
+  if (!navigator.mediaDevices?.getUserMedia) return (autorisationReseau = 'indisponible');
+  try {
+    const flux = await Promise.race([
+      navigator.mediaDevices.getUserMedia({ audio: true }),
+      new Promise((_, rejeter) => setTimeout(() => rejeter(new Error('délai')), 15000)),
+    ]);
+    flux.getTracks().forEach((p) => p.stop());
+    autorisationReseau = 'accordee';
+  } catch {
+    autorisationReseau = 'refusee';
+  }
+  return autorisationReseau;
+}
+
 export class SessionRtc extends EventTarget {
   constructor({ internet = false } = {}) {
     super();
@@ -70,6 +94,7 @@ export class SessionRtc extends EventTarget {
 
   /** Côté téléphone : crée l'offre et renvoie son code. */
   async proposer() {
+    this.autorisation = await demasquerReseau();
     this._creer();
     this._brancherCanal(this.pc.createDataChannel('rover', { ordered: true }));
     await this.pc.setLocalDescription(await this.pc.createOffer());
@@ -89,6 +114,7 @@ export class SessionRtc extends EventTarget {
   async repondre(codeOffre) {
     const d = await decoderCode(codeOffre);
     if (d.type !== 'offer') throw new Error("C'est le code d'une réponse : il faut le code de l'offre, affiché sur le téléphone");
+    this.autorisation = await demasquerReseau();
     this._creer();
     this.pc.ondatachannel = (ev) => this._brancherCanal(ev.channel);
     await this.pc.setRemoteDescription(d);

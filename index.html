@@ -65,6 +65,8 @@
           <button type="button" role="menuitem" id="mr-connecter">Se connecter…</button>
           <button type="button" role="menuitem" id="mr-demo">Démo · Firmware Rust</button>
           <button type="button" role="menuitem" id="mr-demo-mpy">Démo · Firmware MicroPython</button>
+          <button type="button" role="menuitem" id="mr-relais" hidden>Relayer vers un PC…</button>
+          <button type="button" role="menuitem" id="mr-poste">Poste de contrôle (PC)…</button>
           <button type="button" role="menuitem" id="mr-deconnecter">Se déconnecter</button>
         </div>
       </div>
@@ -639,6 +641,7 @@
       <input id="rl-code" type="text" inputmode="numeric" maxlength="12" value="0001" autocomplete="off" spellcheck="false">
     </label>
     <p class="statut-relais" id="rl-etat" role="status">Préparation…</p>
+    <ol class="journal-relais" id="rl-journal" aria-label="Déroulement"></ol>
     <p class="note">Sur le PC : Se connecter → Poste de contrôle (PC), avec le même code.</p>
     <button type="button" class="bouton discret-bouton" id="rl-arreter" hidden>Arrêter le relais</button>
     <details class="relais-avance">
@@ -665,6 +668,7 @@
     </label>
     <button type="button" class="bouton plein" id="ps-connecter">Connecter</button>
     <p class="statut-relais" id="ps-etat" role="status">Prêt.</p>
+    <ol class="journal-relais" id="ps-journal" aria-label="Déroulement"></ol>
     <details class="relais-avance">
       <summary>Dépannage (sans le relais de rendez-vous)</summary>
       <label class="note"><input type="checkbox" id="ps-internet"> PC hors du Wi-Fi du téléphone (serveur STUN public de Google)</label>

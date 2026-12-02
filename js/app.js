@@ -1934,6 +1934,7 @@ reglerMenu(lire('menu') !== '0', false);
 function majMenuRover() {
   const connecte = !!S.transport && S.transport.etat !== 'deconnecte';
   $('#mr-deconnecter').hidden = !connecte;
+  $('#mr-relais').hidden = !(connecte && S.transport?.nom !== 'relais' && typeof RTCPeerConnection !== 'undefined');
 }
 function fermerMenusFlottants() {
   for (const [menu, bouton] of [['#menu-rover', '#btn-liaison'], ['#menu-couches', '#btn-couches']]) {
@@ -2062,6 +2063,16 @@ const texteCandidats = (c) => (c ? ` (candidats : ${c.host} locaux${c.mdns ? ' m
 async function copierDans(texte, el) {
   try { await navigator.clipboard.writeText(texte); return true; } catch { el?.select?.(); return false; }
 }
+const journalRelais = { rl: [], ps: [] };
+function noterRelais(prefixe, texte) {
+  if (!texte) return;
+  const l = journalRelais[prefixe];
+  if (l.at(-1)?.texte === texte) return;
+  l.push({ t: new Date().toLocaleTimeString('fr-FR'), texte });
+  if (l.length > 8) l.shift();
+  const ol = $(`#${prefixe}-journal`);
+  ol.replaceChildren(...l.map((x) => { const li = document.createElement('li'); li.textContent = `${x.t}  ${x.texte}`; return li; }));
+}
 const codeSaisi = (id, cle) => {
   const v = $(id).value.trim() || CODE_PAR_DEFAUT;
   stocker(cle, v);
@@ -2078,6 +2089,7 @@ async function preparerRelais() {
   relais.addEventListener('etat', (ev) => {
     const d = ev.detail;
     const textes = { attente: `Code ${$('#rl-code').value} : en attente du PC…`, actif: 'Relais actif : le PC pilote le rover.', arrete: 'Relais arrêté.', prepare: '' };
+    noterRelais('rl', d.message);
     poserTexte($('#rl-etat'), `${d.message || textes[d.etat] || ''}${d.refusees ? ` (${d.refusees} ordre(s) du PC bloqué(s) par sécurité, dernier : ${d.dernierRefus})` : ''}`);
     $('#rl-arreter').hidden = d.etat === 'arrete';
     if (d.etat === 'actif') afficherToast('ok', 'PC connecté au rover');
@@ -2087,9 +2099,13 @@ async function preparerRelais() {
     $('#rl-offre').value = await relais.annoncer(codeSaisi('#rl-code', 'relais-code'));
     $('#rl-arreter').hidden = false;
     poserTexte($('#rl-etat'), `Code ${$('#rl-code').value} : en attente du PC…${texteCandidats(relais.session.candidats)}`);
-  } catch (e) { poserTexte($('#rl-etat'), `Échec : ${e.message}`); relais = null; }
+  } catch (e) { poserTexte($('#rl-etat'), `Échec : ${e.message}`); noterRelais('rl', `Échec : ${e.message}`); relais = null; }
 }
-$('#cx-relais').addEventListener('click', () => { fermerFeuilles(); ouvrirFeuille(dlgRelais); preparerRelais(); });
+const ouvrirRelais = () => { fermerFeuilles(); fermerMenusFlottants(); ouvrirFeuille(dlgRelais); preparerRelais(); };
+const ouvrirPoste = () => { fermerFeuilles(); fermerMenusFlottants(); ouvrirFeuille(dlgPoste); poserTexte($('#ps-etat'), 'Prêt.'); };
+$('#cx-relais').addEventListener('click', ouvrirRelais);
+$('#mr-relais').addEventListener('click', ouvrirRelais);
+$('#mr-poste').addEventListener('click', ouvrirPoste);
 $('#rl-fermer').addEventListener('click', fermerFeuilles);
 $('#rl-code').addEventListener('change', preparerRelais);
 $('#rl-internet').addEventListener('change', preparerRelais);
@@ -2112,10 +2128,11 @@ function brancherPoste(t) {
     const d = ev.detail;
     if (d.etat === 'connecte') { poserTexte($('#ps-etat'), 'Connecté : le rover est piloté à travers le téléphone.'); fermerFeuilles(); }
     else if (d.message) poserTexte($('#ps-etat'), d.message);
+    noterRelais('ps', d.message);
   });
   utiliserTransport(t);
 }
-$('#cx-poste').addEventListener('click', () => { fermerFeuilles(); ouvrirFeuille(dlgPoste); poserTexte($('#ps-etat'), 'Prêt.'); });
+$('#cx-poste').addEventListener('click', ouvrirPoste);
 $('#ps-fermer').addEventListener('click', fermerFeuilles);
 $('#ps-connecter').addEventListener('click', () => {
   const t = new TransportRelais({ internet: $('#ps-internet').checked });

@@ -961,3 +961,4 @@ button.choix:active { transform: scale(0.99); }
 .champ-code { display: grid; gap: 6px; font-weight: 600; margin: 10px 0; }
 .champ-code input { font: 600 28px/1.2 monospace; letter-spacing: .3em; text-align: center; padding: 8px; max-width: 14em; }
 .statut-relais { min-height: 2.6em; margin: 8px 0; }
+.journal-relais { margin: 4px 0 10px; padding-left: 1.2em; font: 12px/1.35 monospace; opacity: .85; }
