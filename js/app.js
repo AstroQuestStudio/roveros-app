@@ -2094,7 +2094,7 @@ const codeSaisi = (id) => {
 // ---- retour vidéo (PC) : plein écran, carte en miniature ; rotation et miroir réglables (téléphone posé de travers) ----
 let infoCamera = '';
 let octetsVideo = 0;
-let fpsVideo = 30;
+let fpsVideo = 60; // le téléphone démarre en 720p à 60 i/s
 let imagesVideo = 0;
 let debutVideo = 0;
 let occupeVideo = false;
@@ -2166,6 +2166,7 @@ $('#video-orient').addEventListener('click', () => { stocker('video-rot', String
 const appliquerCadre = () => { $('#video-canvas').style.objectFit = lire('video-cadre') === '1' ? 'cover' : 'contain'; };
 $('#video-cadre').addEventListener('click', () => { stocker('video-cadre', lire('video-cadre') === '1' ? '0' : '1'); appliquerCadre(); });
 appliquerCadre();
+$('#video-fps').textContent = '30'; // le bouton propose l'autre cadence
 $('#video-fps').addEventListener('click', () => { fpsVideo = fpsVideo >= 60 ? 30 : 60; $('#video-fps').textContent = fpsVideo >= 60 ? '30' : '60'; S.transport?.reglerFps?.(fpsVideo); });
 $('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reglageVideo().miroir ? '0' : '1'); });
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });

@@ -94,9 +94,9 @@ export class EmetteurVideo extends EventTarget {
     this.actif = false;
     this.envoyees = 0;
     this.mode = null; // 'h264' | 'jpeg'
-    this.fps = 30;
+    this.fps = 60; // 720p à 60 i/s par défaut (préféré à 1080p à 30 i/s : plus fluide au pilotage)
     this.hauteur = 720; // 720 ou 1080 (hauteur du plus petit côté : l'image garde le format réel de la caméra)
-    this.debit = debitDepart(720, 30);
+    this.debit = debitDepart(720, 60);
     this._flux = null;
     this._video = null;
     this._canvas = null;
