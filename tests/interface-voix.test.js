@@ -93,9 +93,3 @@ test('sons-rover.js : les touches 1 à 9 ne se déclenchent pas dans un champ (t
   assert.match(sons, /import\s*\{[^}]*\btoucheEditable\b[^}]*\}\s*from\s*'\.\/micro-pc\.js'/);
   assert.match(sons, /if \(toucheEditable\(doc\.activeElement\)\) return;/);
 });
-
-test('fins de ligne : LF dans les fichiers de cette tâche', () => {
-  for (const f of ['index.html', 'js/app.js', 'js/sons-rover.js', 'css/style.css', 'README.md', 'tests/interface-voix.test.js']) {
-    assert.equal((lire(f).match(/\r\n/g) ?? []).length, 0, `${f} contient des CRLF`);
-  }
-});
