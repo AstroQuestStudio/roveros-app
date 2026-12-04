@@ -676,6 +676,7 @@
         <label class="sons-reglage"><input type="checkbox" id="sons-en-plus"> Laisser le son en cours (en plus)</label>
         <label class="sons-reglage">Volume <input type="range" id="sons-volume" min="0" max="100" value="100"></label>
         <button type="button" class="bouton" id="sons-arreter">Tout arrêter (Échap)</button>
+        <button type="button" class="bouton" id="btn-ecran-tel" aria-pressed="false" title="Éteint ou rallume l'écran du téléphone relais (voile noir ; le téléphone peut refuser le noir)">Écran du téléphone : allumé</button>
         <p class="sons-en-lecture" id="sons-en-lecture" aria-live="polite"></p>
       </div>
       <div id="sons-panneau" class="sons-panneau"></div>
@@ -764,6 +765,11 @@
       <label class="rl-interrupteur"><input type="checkbox" id="rl-micro"> Micro du rover <span class="note">(coupé par défaut)</span></label>
       <p class="rl-banniere" id="rl-banniere" hidden role="status">Micro actif : le PC écoute en direct ce qui se dit ici. Rien n'est enregistré.</p>
       <p class="note" id="rl-micro-note">Prévenez les visiteurs qu'ils sont entendus quand le micro est actif.</p>
+      <div class="rl-ecran">
+        <button type="button" class="bouton" id="rl-ecran" aria-describedby="rl-ecran-note">Écran noir</button>
+        <label class="rl-interrupteur"><input type="checkbox" id="rl-ecran-auto"> Écran noir automatique <span class="note">(mode relais, 30 s sans geste, rover connecté)</span></label>
+        <p class="note" id="rl-ecran-note">Le voile noir couvre l'écran sans l'éteindre : tout reste actif dessous. Pour le rallumer : appui long de 1,5 s ou trois appuis rapides.</p>
+      </div>
       <p class="note" id="rl-avert-code" hidden>Le code est celui par défaut (0001) : les relais sont publics, n'importe qui peut se joindre. Choisissez un autre code avant d'écouter.</p>
     </div>
     <ol class="journal-relais" id="rl-journal" aria-label="Déroulement"></ol>

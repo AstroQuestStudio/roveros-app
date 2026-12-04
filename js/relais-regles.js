@@ -29,6 +29,13 @@ export const AUDIO_CMD = { FERMER: 0, OUVRIR: 1, ECOUTE: 2 };
 /** État audio (téléphone -> poste) : [0xF7, bits] ; bit 1 = haut-parleur actif, bit 2 = micro du téléphone actif et en envoi. */
 export const T_AUDIO_ETAT = 0xf7;
 export const AUDIO_BIT = { HAUT_PARLEUR: 1, MICRO: 2, OPUS: 4 }; // OPUS : ce téléphone décode l'Opus (sinon le poste envoie du µ-law)
+/** Écran du téléphone (poste -> téléphone) : [0xF8, 1] demande le voile noir, [0xF8, 0] demande l'écran allumé (toujours accepté). */
+export const T_ECRAN = 0xf8;
+export const encoderEcran = (noir) => Uint8Array.of(T_ECRAN, noir ? 1 : 0);
+export function decoderEcran(trame) {
+  if (!trame || trame[0] !== T_ECRAN || trame.length < 2) return null;
+  return { noir: trame[1] === 1 };
+}
 
 /** Identifiant d'un son : texte court et stable (lettres, chiffres, tirets), 24 octets au plus. */
 export const SON_ID_MAX = 24;

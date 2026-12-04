@@ -1096,3 +1096,15 @@ body.jpo-public #console { display: none !important; }
 .sons-tir:active, .sons-tir:focus-visible { filter: brightness(1.15); }
 .sons-recul { align-items: flex-start; }
 .sons-recul .note { font-size: 13px; }
+
+/* ===== Écran noir du téléphone : voile plein écran au-dessus de tout, bandeau « Micro actif » au-dessus du voile ===== */
+#ecran-noir { position: fixed; inset: 0; z-index: 2147483000; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+#ecran-noir[hidden] { display: none; }
+#ecran-noir .ecran-point { position: absolute; left: 50%; bottom: 12px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #111; opacity: 0; transition: opacity .8s; }
+#ecran-noir .ecran-point.visible { opacity: .3; }
+#ecran-noir .ecran-point.ok { background: #14361a; }
+#ecran-noir .ecran-point.alerte { background: #5a1414; }
+#ecran-micro { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483001; margin: 0; padding: 12px 16px; background: var(--negatif); color: #fff; font-weight: 700; text-align: center; pointer-events: none; }
+#ecran-micro[hidden] { display: none; }
+.rl-ecran { display: grid; gap: 8px; margin-top: 8px; }
+.rl-ecran .note { margin: 0; }

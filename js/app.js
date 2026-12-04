@@ -31,6 +31,7 @@ import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patroui
 import { ControleurMicroPc } from './micro-pc.js';
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
+import { EcranNoir, monterVoile, lireReglageAuto, ecrireReglageAuto, DELAI_REGLAGE_CAMERA_MS } from './ecran-noir.js';
 import { initFigures } from './figures-panneau.js';
 import { PORTEE_ALLER_MAX } from './repere.js';
 import { diagnosticMateriel, aDiagnosticEtendu } from './materiel.js';
@@ -1573,8 +1574,9 @@ $('#incl-plein').addEventListener('input', (ev) => { incl.pleinDeg = Number(ev.t
 
 // -- Écran allumé, plein écran, menu contextuel --
 let verrouEcran = null;
+let relaisActif = false; // relais téléphone en marche : le verrou reste demandé, même sous le voile noir (section 13)
 async function majVerrouEcran() {
-  const veut = (PREF.ecran || demoJpo.actif) && S.transport?.connecte && !document.hidden; // la démo JPO garde l'écran allumé
+  const veut = (PREF.ecran || demoJpo.actif || relaisActif) && S.transport?.connecte && !document.hidden; // la démo JPO garde l'écran allumé
   try {
     if (veut && !verrouEcran && navigator.wakeLock) {
       verrouEcran = await navigator.wakeLock.request('screen');
@@ -2372,6 +2374,7 @@ function majReglagesVideo() {
 }
 /** Zoom : au plus 10 envois par seconde, le dernier réglage l'emporte. */
 function regleZoom(z) {
+  reglageCameraAt = performance.now();
   const [min, max] = camVideo?.zoom ?? [1, 1];
   zoomVoulu = Math.min(max, Math.max(min, z));
   $('#video-zoom-val').textContent = fmtFacteur(zoomVoulu);
@@ -2389,6 +2392,7 @@ $('#video-zoom-moins').addEventListener('click', () => regleZoom(zoomVoulu / 1.2
 $('#video-zoom-plus').addEventListener('click', () => regleZoom(zoomVoulu * 1.25));
 for (const b of document.querySelectorAll('#video-zoom [data-zoom]')) b.addEventListener('click', () => regleZoom(Number(b.dataset.zoom)));
 function regleExpo(d) {
+  reglageCameraAt = performance.now();
   const [min, max] = camVideo?.ev ?? [0, 0];
   expoVoulue = Math.min(max, Math.max(min, Math.round((expoVoulue + d) * 2) / 2));
   majReglagesVideo();
@@ -2396,8 +2400,8 @@ function regleExpo(d) {
 }
 $('#video-expo-moins').addEventListener('click', () => regleExpo(-0.5));
 $('#video-expo-plus').addEventListener('click', () => regleExpo(0.5));
-$('#video-torche').addEventListener('click', () => { torcheOn = !torcheOn; majReglagesVideo(); essayer(() => S.transport?.reglerTorche?.(torcheOn)); });
-$('#video-mise').addEventListener('click', () => { verrouOn = !verrouOn; majReglagesVideo(); essayer(() => S.transport?.reglerMise?.(verrouOn)); });
+$('#video-torche').addEventListener('click', () => { reglageCameraAt = performance.now(); torcheOn = !torcheOn; majReglagesVideo(); essayer(() => S.transport?.reglerTorche?.(torcheOn)); });
+$('#video-mise').addEventListener('click', () => { reglageCameraAt = performance.now(); verrouOn = !verrouOn; majReglagesVideo(); essayer(() => S.transport?.reglerMise?.(verrouOn)); });
 // Profil : cadence et taille d'un coup (le téléphone ne rouvre la caméra qu'une fois)
 const PROFILS_VIDEO = [{ nom: 'Fluide', hauteur: 720, fps: 60 }, { nom: 'Net', hauteur: 1080, fps: 30 }, { nom: 'Éco', hauteur: 360, fps: 24 }];
 let profilVideo = 0;
@@ -2428,6 +2432,9 @@ async function preparerRelais() {
     poserTexte($('#rl-etat'), `${dernierMsgRelais}${d.refusees ? ` (${d.refusees} ordre(s) du PC bloqué(s), dernier : ${d.dernierRefus})` : ''}`);
     $('#rl-arreter').hidden = d.etat === 'arrete';
     modeLeger(d.etat === 'actif');
+    relaisActif = d.etat !== 'arrete';
+    majVerrouEcran();
+    if (d.etat === 'arrete') ecran.allumerDemande('relais arrêté'); // le voile ne doit pas survivre au relais
     poserTexte($('#bandeau-relais-texte'), `Relais actif · code ${relais?.code ?? ''} · le PC pilote`);
     if (d.etat === 'actif' && d.message.startsWith('PC connecté')) afficherToast('ok', 'PC connecté au rover');
   });
@@ -2622,6 +2629,9 @@ montrerSons();
 /** Côté téléphone : interrupteurs du haut-parleur et du micro, volume, bandeau « Micro actif ». Une seule fois. */
 function liePhone(r) {
   r.addEventListener('audio', (ev) => surEtatAudioTel(ev.detail));
+  r.addEventListener('ecran', (ev) => surOrdreEcran(ev.detail.noir));
+  r.addEventListener('attention', () => ecran.attention());
+  r.addEventListener('reglagevideo', () => { reglageCameraAt = performance.now(); });
   if (phoneUiLiee) return;
   phoneUiLiee = true;
   $('#rl-haut')?.addEventListener('change', (ev) => relais?.reglerHautParleur(ev.target.checked));
@@ -2640,6 +2650,7 @@ function surEtatAudioTel(d) {
     : "Micro coupé. Il ne s'ouvre que si vous l'activez ici.";
   $('#rl-avert-code').hidden = !(d.micOn && $('#rl-code')?.value.trim() === '0001');
   if (relais) relais.dernierEtatAudio = d;
+  rafraichirVoile(); // le bandeau « Micro actif » reste visible au-dessus du voile
 }
 
 // ============================================================================
@@ -2683,3 +2694,73 @@ function tirer() {
   const r = recul.demarrer(fractionRecul(PREF.vitesse));
   if (!r.ok) noter('err', `Recul refusé : ${r.raison}`);
 }
+
+// ============================================================================
+// 13. Écran noir du téléphone (relais) : voile noir plein écran ; tout reste actif dessous (ecran-noir.js)
+// ============================================================================
+
+// Le voile ne coupe rien : relais, caméra, audio et BLE tournent dessous. Le verrou d'écran reste demandé en mode relais.
+const stockageEcran = (() => { try { return globalThis.localStorage; } catch { return null; } })();
+const ecran = new EcranNoir({ auto: lireReglageAuto(stockageEcran) });
+const voile = monterVoile(document, { surAppui: (t) => ecran.appuyer(t), surRelache: (t) => ecran.relacher(t) });
+let reglageCameraAt = -Infinity; // dernier réglage caméra (téléphone ou ordre du PC) : pas de noir pendant 10 s
+
+/** Ce que l'écran noir doit savoir du reste de l'application (les décisions sont dans ecran-noir.js). */
+function contexteEcran() {
+  const f = S.leger ? S.etatRelais : S.etat?.flags;
+  const v = S.etat?.tension;
+  return {
+    relayActif: Boolean(relais && relais.etat !== 'arrete'),
+    roverConnecte: Boolean(S.transport?.connecte),
+    pcConnecte: (relais?.pcSilenceMs ?? Infinity) <= 2000, // le PC envoie un signe toutes les 2 s
+    urgence: Boolean(S.urgence.actif),
+    reglageCamera: performance.now() - reglageCameraAt < DELAI_REGLAGE_CAMERA_MS,
+    batterie: Boolean(f?.batterie) || (Number.isFinite(v) && v > 0 && v < 5.6),
+    moteursEnPanne: Boolean(f?.driver_ko),
+  };
+}
+
+/** Met le voile, le point d'état et le bouton à jour. Le bandeau « Micro actif » suit l'envoi du micro du téléphone. */
+function rafraichirVoile() {
+  const microActif = Boolean(relais?.dernierEtatAudio?.envoi);
+  voile.afficher(ecran.noir, { microActif, couleur: S.transport?.connecte && !S.urgence.actif ? 'ok' : 'alerte' });
+  const bouton = $('#rl-ecran');
+  if (bouton) bouton.textContent = ecran.noir ? 'Rallumer l’écran' : 'Écran noir';
+}
+ecran.addEventListener('change', rafraichirVoile);
+for (const type of ['pointerdown', 'keydown', 'input']) document.addEventListener(type, () => ecran.interaction(), { capture: true, passive: true });
+setInterval(() => ecran.tick(performance.now(), contexteEcran()), 250);
+
+$('#rl-ecran')?.addEventListener('click', () => {
+  if (ecran.noir) { ecran.allumerDemande('bouton du téléphone'); return; }
+  const r = ecran.noircirDemande(contexteEcran(), 'bouton du téléphone');
+  if (!r.ok) afficherToast('err', `Écran noir refusé : ${r.raison}`);
+});
+const caseEcranAuto = $('#rl-ecran-auto');
+if (caseEcranAuto) {
+  caseEcranAuto.checked = ecran.auto;
+  caseEcranAuto.addEventListener('change', () => { ecran.setAuto(caseEcranAuto.checked); ecrireReglageAuto(stockageEcran, caseEcranAuto.checked); });
+}
+
+/** Ordre du PC « écran noir » ou « allumé » : le téléphone décide, avec les mêmes blocages que son bouton. */
+function surOrdreEcran(noir) {
+  if (!noir) { ecran.allumerDemande('ordre du PC'); return; }
+  const r = ecran.noircirDemande(contexteEcran(), 'ordre du PC');
+  if (!r.ok) noterRelais('rl', `Ordre du PC « écran noir » refusé : ${r.raison}`);
+}
+
+// PC : bouton « Écran du téléphone ». Le téléphone ne répond pas : l'état affiché est celui demandé.
+let ecranTelNoir = false;
+const btnEcranTel = $('#btn-ecran-tel');
+function majBoutonEcranTel() {
+  if (!btnEcranTel) return;
+  btnEcranTel.textContent = `Écran du téléphone : ${ecranTelNoir ? 'noir' : 'allumé'}`;
+  btnEcranTel.setAttribute('aria-pressed', String(ecranTelNoir));
+}
+btnEcranTel?.addEventListener('click', () => {
+  if (S.transport?.nom !== 'relais') { afficherToast('err', 'Pas de téléphone relais connecté'); return; }
+  ecranTelNoir = !ecranTelNoir;
+  S.transport.demanderEcran(ecranTelNoir);
+  majBoutonEcranTel();
+});
+majBoutonEcranTel();

@@ -6,7 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi, T_AUDIO_ETAT, decoderAudioEtat, encoderAudioOuvrir, encoderAudioFermer, encoderAudioEcoute, encoderSonJouer, encoderSonArreter, encoderSonVolume } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi, T_AUDIO_ETAT, decoderAudioEtat, encoderAudioOuvrir, encoderAudioFermer, encoderAudioEcoute, encoderSonJouer, encoderSonArreter, encoderSonVolume, encoderEcran } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
 
@@ -176,6 +176,8 @@ export class TransportRelais extends Transport {
   envoyerSon(id, enPlus = false) { this.session.envoyer(encoderSonJouer(id, enPlus)); }
   arreterSons() { this.session.envoyer(encoderSonArreter()); }
   volumeSons(gain) { this.session.envoyer(encoderSonVolume(gain)); }
+  /** Écran du téléphone : noir (true) ou allumé (false). Le téléphone peut refuser le noir (urgence, réglage caméra, mode local). */
+  demanderEcran(noir) { this.session.envoyer(encoderEcran(!!noir)); }
 
   _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1, this.recepteur?.indiceRelais ?? 0)); }
 

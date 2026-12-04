@@ -5,7 +5,7 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille, T_SON, T_AUDIO, decoderSon, decoderAudio, encoderAudioEtat } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille, T_SON, T_AUDIO, decoderSon, decoderAudio, encoderAudioEtat, T_ECRAN, decoderEcran } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
@@ -48,6 +48,15 @@ export class Relais extends EventTarget {
     this.ecoute = false; // le PC écoute-t-il le micro du téléphone ? (demandé par le PC)
     this.opusOk = false;
     this._opusPret = opusDisponible().then((v) => { this.opusOk = v; }); // Opus décodé et encodé ici ? (sinon µ-law)
+  }
+
+  /** Millisecondes depuis le dernier signe du PC (null si jamais vu). Le PC envoie un signe au moins toutes les 2 s. */
+  get pcSilenceMs() { return this._dernierDuPC ? performance.now() - this._dernierDuPC : null; }
+
+  /** Ordre du PC « écran noir » (1) ou « écran allumé » (0) : décidé par l'application du téléphone (ecran-noir.js). */
+  _commandeEcran(trame) {
+    const o = decoderEcran(trame);
+    if (o) this.dispatchEvent(new CustomEvent('ecran', { detail: o }));
   }
 
   /** Se connecte au relais avec ce code et attend le PC. */
@@ -126,6 +135,8 @@ export class Relais extends EventTarget {
     if (trame[0] === T_SUIVI) { this._commandeSuivi(trame); return; } // jamais transmis au rover
     if (trame[0] === T_SON) { this._commandeSon(trame); return; } // banque de sons : jamais transmis au rover
     if (trame[0] === T_AUDIO) { this._commandeAudio(trame); return; } // voix : jamais transmis au rover
+    if (trame[0] === T_ECRAN) { this._commandeEcran(trame); return; } // voile noir du téléphone : jamais transmis au rover
+    if (trame[0] === 0x10) this.dispatchEvent(new CustomEvent('attention')); // texte du PC : le téléphone le signale (il est transmis au rover ci-dessous)
     if (trame[0] === T.URGENCE) this._couperAudio("arrêt d'urgence du PC");
     // Le PC reprend la main (manette, arrêt, urgence) : le suivi s'arrête avant que la commande ne parte.
     if ((trame[0] === T.MANETTE || trame[0] === T.STOP || trame[0] === T.URGENCE) && this.suivi?.actif) this.suivi.desactiver('commande du PC');
@@ -148,6 +159,7 @@ export class Relais extends EventTarget {
   _commandeVideo(trame) {
     const code = trame[1], o = trame[2];
     const e = this.emetteur;
+    if (code >= 5 && code <= 9) this.dispatchEvent(new CustomEvent('reglagevideo')); // réglage caméra : l'écran ne s'éteint pas pendant ce temps
     if (code === 1) this._video(true, o ?? 0);
     else if (code === 0) this._video(false);
     else if (code === 2) e?.suivante();
