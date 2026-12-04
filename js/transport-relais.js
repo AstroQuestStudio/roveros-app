@@ -6,7 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 
 export class TransportRelais extends Transport {
@@ -124,6 +124,12 @@ export class TransportRelais extends Transport {
   reglerTorche(on) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.TORCHE, on ? 1 : 0)); }
   reglerMise(verrou) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.MISE, verrou ? 1 : 0)); }
   reglerExposition(ev) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.EXPOSITION, encoderExposition(ev))); }
+
+  /** Suivi caméra : le téléphone suit la personne (true) ou s'arrête (false). Désactivé au démarrage du téléphone. */
+  suivreCamera(on) { this.session.envoyer(Uint8Array.of(T_SUIVI, on ? SUIVI.ACTIVER : SUIVI.ARRETER)); }
+
+  /** Distance cible du suivi, en mètres (0,3 à 5). */
+  reglerDistanceSuivi(m) { this.session.envoyer(Uint8Array.of(T_SUIVI, SUIVI.DISTANCE, encoderDistanceSuivi(m))); }
 
   _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1, this.recepteur?.indiceRelais ?? 0)); }
 

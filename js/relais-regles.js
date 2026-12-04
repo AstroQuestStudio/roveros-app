@@ -12,6 +12,12 @@ export const T_HELLO = 0xf1;
 export const T_VIDEO = 0xf2;
 /** Info vidéo (téléphone -> poste) : [0xF3, texte UTF-8] = nom de la caméra en service. [0xF2, 2] (poste -> téléphone) = caméra suivante. */
 export const T_VIDEO_INFO = 0xf3;
+/** Suivi caméra (poste -> téléphone) : [0xF4, 1] activer, [0xF4, 0] arrêter, [0xF4, 2, d] distance cible en dm. Jamais transmis au rover. */
+export const T_SUIVI = 0xf4;
+export const SUIVI = { ARRETER: 0, ACTIVER: 1, DISTANCE: 2 };
+/** Distance cible (m) -> décimètres dans un octet, bornée à 0,3…5 m. */
+export function encoderDistanceSuivi(m) { return Math.max(3, Math.min(50, Math.round((Number(m) || 1) * 10))); }
+export function decoderDistanceSuivi(o) { return o >= 3 && o <= 50 ? o / 10 : 1; }
 export const ETAT_RELAIS = { ROVER_CONNECTE: 1, ROVER_ABSENT: 2, ARRET_SILENCE: 3 };
 
 // Sous-commandes vidéo « pro » (poste -> téléphone, T_VIDEO) : [6, zoom×10] [7, 0|1] torche, [8, 0|1] mise au point verrouillée,

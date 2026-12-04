@@ -112,3 +112,12 @@ Les modules `relais-signal.js`, `relais-rtc.js`, `relais-liaison.js` et `relais-
 
 - **Instruments sur la vidéo (HUD)** : en bas de l'image, distance de l'obstacle devant (jauge vert / orange / rouge), vitesse, tension (ambre sous 6,2 V, rouge sous 5,6 V), cap, délai réseau (orange au-delà de 120 ms, rouge au-delà de 250 ms) et qualité vidéo ; ils ne captent aucun clic, le bouton HUD de la barre vidéo les masque (mémorisé).
 - **Qualité automatique** : si la liaison sature (Wi-Fi faible, 4G), la vidéo descend d'un cran toute seule (1080p, 720p60, 720p30, 540p, 360p, 240p à 15 i/s) pour laisser passer les ordres de pilotage ; elle remonte après 20 s de bonne liaison, jamais au-dessus du profil choisi (Fluide, Net ou Éco).
+
+## Suivi caméra
+
+Le téléphone posé sur le rover suit la personne devant sa caméra, à environ 1 m. Il envoie au pilote une commande comme une manette (source « suivi »). Désactivé à chaque démarrage.
+
+- **Activer** : bouton « Suivi caméra » dans la feuille « Relayer vers un PC » du téléphone, ou « Suivre » dans la barre vidéo du PC (trame `0xF4`, relayée par le téléphone, jamais transmise au rover).
+- **Détection** : COCO-SSD (TensorFlow.js 4.22.0 et coco-ssd 2.2.3, chargés depuis jsDelivr seulement à l'activation). Les poids du modèle sont téléchargés par coco-ssd depuis son emplacement par défaut. Hors ligne, le suivi reste désactivé avec un message.
+- **Sécurités** : vitesse plafonnée à 0,6 m/s et au cran choisi ; personne perdue depuis 1 s : commande nulle ; liaison coupée, arrêt d'urgence, obstacle, reprise par une manette du PC : arrêt immédiat.
+- **Limites** : le champ de la caméra (≈ 70° × 55°) ne montre souvent qu'une partie du corps à 1 m, d'où une distance « au plus » sans avance. Le zoom n'est pas pris en compte. Le modèle tourne sur le fil principal : à valider sur le vrai téléphone.

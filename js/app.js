@@ -10,6 +10,7 @@ import { TransportDemo, alimenterDemoJournal } from './transport-demo.js';
 import { TransportRelais } from './transport-relais.js';
 import { Relais } from './relais.js';
 import { autoriserCamera } from './relais-video.js';
+import { ControleSuivi, DetecteurPersonne, ouvrirCameraSuivi } from './suivi-camera.js';
 import { VERSION_APP } from './version.js';
 import { CODE_PAR_DEFAUT } from './relais-signal.js';
 import { VueCarte, formaterDistance } from './carte.js';
@@ -384,6 +385,45 @@ function envoyerTexte(texte, { silencieux = false } = {}) {
 }
 
 const pilote = new Pilote((trame) => S.transport?.envoyer(trame) ?? false);
+
+// ---- Suivi caméra (suivi-camera.js) : le téléphone suit la personne, désactivé au démarrage ----
+// En mode relais, les trames du rover ne sont plus décodées ici : on n'en garde les drapeaux que pendant le suivi (noterEtatRelais).
+function suiviBloque() {
+  if (S.urgence.actif) return true;
+  const f = S.leger ? S.etatRelais : S.etat?.flags;
+  return !!f && !!(f.urgence || f.obstacle || f.choc || f.souleve);
+}
+function majBoutonSuivi() {
+  const b = $('#rl-suivi');
+  b.textContent = suiviCamera.actif ? 'Suivi caméra : actif (arrêter)' : 'Suivi caméra : arrêté';
+  b.setAttribute('aria-pressed', String(suiviCamera.actif));
+}
+const suiviCamera = new ControleSuivi({
+  pilote,
+  envoyerStop: () => S.transport?.envoyer(encoderStop(), { priorite: true }),
+  liaisonOk: () => !!S.transport?.connecte,
+  urgence: suiviBloque,
+  vitesseCran: () => PREF.vitesse,
+  detecteur: new DetecteurPersonne(),
+  videoEmetteur: () => relais?.emetteur?._video ?? null,
+  ouvrirCamera: ouvrirCameraSuivi,
+  messages: (texte) => { poserTexte($('#rl-suivi-etat'), texte); majBoutonSuivi(); },
+  minuterie: false, // le tic global ci-dessous s'en charge
+});
+pilote.arretSuivi = () => suiviCamera.desactiver('arrêt');
+setInterval(() => suiviCamera.tick(), 100); // sécurité : la perte de la personne et les arrêts sont vérifiés ici, pas seulement sur image
+function noterEtatRelais(octets) {
+  const m = decoder(octets);
+  if (m?.type === 'etat') S.etatRelais = m.flags;
+}
+$('#rl-suivi').addEventListener('click', () => { suiviCamera.basculer().then(majBoutonSuivi); });
+$('#video-suivi').addEventListener('click', () => {
+  const b = $('#video-suivi');
+  const on = b.dataset.etat !== 'on';
+  S.transport?.suivreCamera?.(on); // le téléphone décide ; il refuse si le rover n'est pas joint
+  b.dataset.etat = on ? 'on' : 'off';
+  b.setAttribute('aria-pressed', String(on));
+});
 const masqueDoigts = () => (pilote.contacts.has('joystick') ? 1 : 0)
   | (pilote.contacts.has('rotation') ? 2 : 0)
   | (pilote.contacts.has('inclinaison') ? 4 : 0)
@@ -542,7 +582,7 @@ function afficherDetailLiaison() {
 // ============================================================================
 
 function surTrame(octets) {
-  if (S.leger) return; // téléphone relais actif : les trames partent au PC (relais.js), on ne les décode ni ne les dessine ici
+  if (S.leger) { if (suiviCamera.actif) noterEtatRelais(octets); return; } // téléphone relais actif : les trames partent au PC (relais.js), on ne les décode ni ne les dessine ici
   const m = decoder(octets); // ne lève jamais d'exception ; null si illisible
   if (!m) return;
   switch (m.type) {
@@ -1536,6 +1576,7 @@ function majSecurites() {
   pilule.replaceChildren('🛡', Object.assign(document.createElement('small'), { textContent: coupees ? 'OFF' : etat === 'inconnu' ? '?' : 'ON' }));
   $('#cran-rapide').hidden = !(S.transport?.nom === 'relais' && connecte);
   $('#btn-video').hidden = !(S.transport?.nom === 'relais' && connecte);
+  $('#video-suivi').hidden = !(S.transport?.nom === 'relais' && connecte);
   sw.setAttribute('aria-checked', String(!coupees));
   sw.disabled = !connecte || etat === 'inconnu' || etat === 'absent' || S.securitesEnCours;
   poserTexte($('#securites-detail'), etat === 'absent' ? 'non disponible sur ce rover' : S.securitesEnCours ? 'vérification…' : (ETIQUETTES_SECURITES[etat] ?? ''));
@@ -2326,7 +2367,7 @@ $('#ps-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 async function preparerRelais() {
   if (!S.transport?.connecte) { poserTexte($('#rl-etat'), "Connectez d'abord le téléphone au rover (Bluetooth), puis rouvrez cette fenêtre."); return; }
   relais?.arreter();
-  relais = new Relais(() => S.transport);
+  relais = new Relais(() => S.transport, { suivi: suiviCamera });
   autoriserCamera().then((c) => noterRelais('rl', { accordee: 'Caméra autorisée.', fictive: 'Caméra fictive (essai).', refusee: 'Caméra refusée : le PC ne verra pas la vidéo (autorisez-la dans les réglages du site).', absente: 'Aucune caméra trouvée.', indisponible: 'Caméra indisponible sur ce navigateur.' }[c]));
   relais.addEventListener('etat', (ev) => {
     const d = ev.detail;
