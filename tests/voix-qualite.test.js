@@ -251,6 +251,6 @@ test('trame de mesure : aller-retour, inconnu accepté, trame tronquée refusée
 test('état audio : le bit PCM est annoncé et relu sans toucher aux autres bits', () => {
   assert.equal(AUDIO_BIT.PCM, 8);
   const e = decoderAudioEtat(encoderAudioEtat(true, true, true, true));
-  assert.deepEqual(e, { hautParleur: true, micro: true, opus: true, pcm: true });
+  assert.deepEqual(e, { hautParleur: true, micro: true, opus: true, pcm: true, voie: false });
   assert.equal(decoderAudioEtat(encoderAudioEtat(false, false, false)).pcm, false, 'ancien téléphone : pas de PCM');
 });

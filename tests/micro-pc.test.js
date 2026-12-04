@@ -256,9 +256,9 @@ test('voie audio : ouvrir (relais), fermer, écouter on/off', () => {
 test('état du téléphone : bits haut-parleur, micro en envoi, Opus', () => {
   assert.equal(T_AUDIO_ETAT, 0xf7);
   const e = decoderAudioEtat(encoderAudioEtat(true, false, true));
-  assert.deepEqual(e, { hautParleur: true, micro: false, opus: true, pcm: false });
+  assert.deepEqual(e, { hautParleur: true, micro: false, opus: true, pcm: false, voie: false });
   assert.equal(AUDIO_BIT.MICRO, 2);
-  assert.deepEqual(decoderAudioEtat(encoderAudioEtat(false, true, false)), { hautParleur: false, micro: true, opus: false, pcm: false });
+  assert.deepEqual(decoderAudioEtat(encoderAudioEtat(false, true, false)), { hautParleur: false, micro: true, opus: false, pcm: false, voie: false });
 });
 
 test('les nouvelles trames ne sont jamais autorisées vers le rover', () => {
@@ -306,22 +306,22 @@ test('contrôleur PC : une liaison perdue coupe la voix et l’écoute, et ferme
   assert.ok(t.etapes.some((e) => e[0] === 'audio' && e[1] === false));
 });
 
-test('contrôleur PC : relâcher « Parler » ferme la voie audio si personne n’écoute', () => {
+test('contrôleur PC : relâcher « Parler » garde la voie audio ouverte (tout actif par défaut)', () => {
   const t = faux_transport();
   const c = new ControleurMicroPc({ transport: t, peutParler: () => true });
   c.relacher();
-  assert.deepEqual(t.etapes, [['audio', false]]);
+  assert.deepEqual(t.etapes, []);
 });
 
 // --- Côté téléphone (relais.js) : coupures et interrupteurs ----------------------------------------------------
 
-test('téléphone : l’arrêt d’urgence du PC coupe le haut-parleur et le micro (interrupteurs remis à coupé)', async () => {
+test('téléphone : l’arrêt d’urgence du PC coupe le son et le micro, sans toucher au haut-parleur (actif par défaut)', async () => {
   const { Relais } = await import('../js/relais.js');
   const r = new Relais(() => null);
-  r.haut = true;
+  assert.equal(r.haut, true);
   r.micOn = true;
   r._depuisPoste(Uint8Array.of(T.URGENCE, 1));
-  assert.equal(r.haut, false);
+  assert.equal(r.haut, true);
   assert.equal(r.micOn, false);
 });
 
@@ -330,6 +330,7 @@ test('téléphone : un son est ignoré quand le haut-parleur est coupé, et ne p
   const r = new Relais(() => null);
   const messages = [];
   r.addEventListener('etat', (ev) => messages.push(ev.detail.message));
+  r.haut = false; // le téléphone a coupé son haut-parleur lui-même
   r._commandeSon(encoderSonJouer('sirene'));
   assert.ok(messages.some((m) => /Son ignoré/.test(m)));
   assert.equal(r.sons.idEnCours, null);

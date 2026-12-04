@@ -12,6 +12,7 @@
 // Interface : « ouvert » (au moins un relais joint), « ferme » (plus aucun), « trame », « journal » ; envoyer(), fermer().
 
 import { CanalMqtt, RELAIS_MQTT } from './mqtt-mini.js';
+import { fautJeterAudio } from './micro-pc.js';
 import { empreinte, sujetsAudio, sujetsSecours, sujetsVideo } from './relais-liaison.js';
 
 const FENETRE_DOUBLONS = 256;
@@ -158,9 +159,10 @@ export class SessionMqtt extends EventTarget {
    * Le relais de la VOIX : notre relais (VPS3, indice 3) d'abord, puis HiveMQ, puis Mosquitto ; jamais EMQX (indice 1 : il plafonne
    * à ~10 messages/s par client, et la voix envoie 17 paquets/s sur 60 ms). Renvoie l'indice ; 0 si aucun relais n'a encore livré.
    */
-  relaisPourAudio() {
-    for (const i of [3, 0, 2]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
-    return 0;
+  relaisPourAudio(exclu = null) {
+    const ouverts = [3, 0, 2].filter((i) => i < this.relais.length && this.arrivees[i] > 0);
+    // Un relais différent de celui de la vidéo : la voix ne fait pas la queue derrière les images sur le même serveur.
+    return ouverts.find((i) => i !== exclu) ?? ouverts[0] ?? 0;
   }
 
   /** Envoie par tous les relais ouverts ; false si aucun n'est ouvert. */
@@ -180,6 +182,15 @@ export class SessionMqtt extends EventTarget {
   }
 
   get enAttente() { return Math.max(0, ...this.canaux.map((c) => (c.ouvert ? c.canal.enAttente : 0))); }
+
+  /**
+   * Envoi de la voix (double flux) : jamais empilé. Si plus de 300 ms d'audio attendent dans le socket, le paquet est jeté
+   * (le retard ne grandit pas) ; l'envoi ne bloque jamais le fil principal. Renvoie false si jeté ou non envoyé.
+   */
+  envoyerAudio(trame, codec) {
+    if (fautJeterAudio(this.enAttente, codec)) { this.jetes = (this.jetes || 0) + 1; return false; }
+    return this.envoyer(trame);
+  }
 
   fermer() {
     this._voulu = false;

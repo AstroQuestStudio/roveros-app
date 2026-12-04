@@ -9,6 +9,7 @@ import { SessionMqtt } from './relais-mqtt.js';
 import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi, T_AUDIO_ETAT, decoderAudioEtat, encoderAudioOuvrir, encoderAudioFermer, encoderAudioEcoute, encoderSonJouer, encoderSonArreter, encoderSonVolume, encoderEcran, T_VOIX_STAT, decoderVoixStat } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
+import { SEUIL_COMMANDES_OCTETS } from './micro-pc.js';
 
 export class TransportRelais extends Transport {
   constructor() {
@@ -31,6 +32,8 @@ export class TransportRelais extends Transport {
     this.sessionAudio = null; // voie audio (voix et écoute), ouverte tant que le PC écoute ou parle
     this._relanceAudio = null;
     this._ecouteAudio = false;
+    this._cadenceN = 0;
+    this._cadenceT0 = performance.now();
 
   }
 
@@ -103,7 +106,12 @@ export class TransportRelais extends Transport {
       this.recepteur = null;
       return;
     }
-    if (!this.recepteur) { this.recepteur = new RecepteurVideo(this.code, surImage, this.session.relaisPourVideo(), () => this.session.envoyer(Uint8Array.of(T_VIDEO, 3))); await this.recepteur.demarrer(); }
+    if (!this.recepteur) {
+      this._indiceVideo = this.session.relaisPourVideo();
+      const compte = (blob) => { this._cadenceN++; return surImage(blob); }; // cadence vidéo mesurée (double flux)
+      this.recepteur = new RecepteurVideo(this.code, compte, this._indiceVideo, () => this.session.envoyer(Uint8Array.of(T_VIDEO, 3)));
+      await this.recepteur.demarrer();
+    }
     // La connexion vidéo met un instant à s'ouvrir et le téléphone n'envoie d'image clé qu'à la demande : on redemande toutes les
     // 600 ms jusqu'à la première image (avant : toutes les 3 s, d'où une vidéo qui n'arrivait que bien après).
     this.recepteur.session.addEventListener('ouvert', () => this._envoyerDemandeVideo());
@@ -145,12 +153,15 @@ export class TransportRelais extends Transport {
       this.session.envoyer(encoderAudioFermer());
       this.sessionAudio?.fermer();
       this.sessionAudio = null;
+      this.dispatchEvent(new CustomEvent('voieaudio', { detail: { ouverte: false } }));
       return;
     }
     if (!this.sessionAudio) {
-      this._indiceAudio = this.session.relaisPourAudio();
+      this._indiceAudio = this.session.relaisPourAudio(this._indiceVideo ?? null); // relais différent de la vidéo si possible
       const session = new SessionMqtt({ role: 'poste', flux: 'audio', relais: [RELAIS_MQTT[this._indiceAudio] ?? RELAIS_MQTT[0]] });
       session.addEventListener('trame', (ev) => this.dispatchEvent(new CustomEvent('voix', { detail: ev.detail })));
+      session.addEventListener('ouvert', () => this.dispatchEvent(new CustomEvent('voieaudio', { detail: { ouverte: true } })));
+      session.addEventListener('ferme', () => this.dispatchEvent(new CustomEvent('voieaudio', { detail: { ouverte: false } })));
       this.sessionAudio = session;
       session.demarrer(this.code).catch(() => {});
     }
@@ -169,11 +180,26 @@ export class TransportRelais extends Transport {
     this.session.envoyer(encoderAudioEcoute(this._ecouteAudio));
   }
 
+  /** Notre côté de la voie audio est ouvert (le téléphone annonce le sien à part, dans l'état audio). */
+  voieAudioOuverte() { return !!this.sessionAudio?.ouvert; }
+
   /** Paquet de voix du PC vers le téléphone (false si la voie n'est pas ouverte). */
-  envoyerVoix(octets) { return this.sessionAudio?.envoyer(octets) ?? false; }
+  envoyerVoix(octets) { return this.sessionAudio?.envoyerAudio(octets, octets[0] & 0x0f) ?? false; }
+
+  /** Images vidéo reçues par seconde depuis l'appel précédent (mesure du double flux). */
+  lireCadenceVideo(maintenant = performance.now()) {
+    const dt = (maintenant - this._cadenceT0) / 1000;
+    const ips = dt > 0 ? this._cadenceN / dt : 0;
+    this._cadenceN = 0;
+    this._cadenceT0 = maintenant;
+    return ips;
+  }
+
+  /** Le socket des commandes est engorgé : les ordres du PC arrivent en retard au téléphone. */
+  commandesEngorgees() { return this.session.enAttente > SEUIL_COMMANDES_OCTETS; }
 
   /** Indice du relais qui porte la voix (VPS3 d'abord, puis HiveMQ, jamais EMQX). Sert au choix de la durée des paquets. */
-  relaisAudio() { return this.session.relaisPourAudio(); }
+  relaisAudio() { return this._indiceAudio ?? this.session.relaisPourAudio(this._indiceVideo ?? null); }
 
   /** Banque de sons : un ordre court (identifiant), ou arrêt, ou volume demandé. Rien ne passe par la voie audio. */
   envoyerSon(id, enPlus = false) { this.session.envoyer(encoderSonJouer(id, enPlus)); }

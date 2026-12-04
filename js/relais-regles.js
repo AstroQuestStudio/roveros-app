@@ -28,7 +28,7 @@ export const T_AUDIO = 0xf6;
 export const AUDIO_CMD = { FERMER: 0, OUVRIR: 1, ECOUTE: 2 };
 /** État audio (téléphone -> poste) : [0xF7, bits] ; bit 1 = haut-parleur actif, bit 2 = micro du téléphone actif et en envoi. */
 export const T_AUDIO_ETAT = 0xf7;
-export const AUDIO_BIT = { HAUT_PARLEUR: 1, MICRO: 2, OPUS: 4, PCM: 8 }; // OPUS : ce téléphone décode l'Opus ; PCM : il décode le PCM 16 bits 16 kHz
+export const AUDIO_BIT = { HAUT_PARLEUR: 1, MICRO: 2, OPUS: 4, PCM: 8, VOIE: 16 }; // OPUS : ce téléphone décode l'Opus ; PCM : il décode le PCM 16 bits 16 kHz ; VOIE : sa voie audio est ouverte (poignée de main)
 /** Écran du téléphone (poste -> téléphone) : [0xF8, 1] demande le voile noir, [0xF8, 0] demande l'écran allumé (toujours accepté). */
 export const T_ECRAN = 0xf8;
 export const encoderEcran = (noir) => Uint8Array.of(T_ECRAN, noir ? 1 : 0);
@@ -77,9 +77,9 @@ export function decoderAudio(trame) {
   return null;
 }
 
-/** État audio (téléphone -> poste) : haut-parleur actif, micro du téléphone actif et en envoi. */
-export const encoderAudioEtat = (hautParleur, micro, opus = false, pcm = false) =>
-  Uint8Array.of(T_AUDIO_ETAT, (hautParleur ? AUDIO_BIT.HAUT_PARLEUR : 0) | (micro ? AUDIO_BIT.MICRO : 0) | (opus ? AUDIO_BIT.OPUS : 0) | (pcm ? AUDIO_BIT.PCM : 0));
+/** État audio (téléphone -> poste) : haut-parleur actif, micro du téléphone en envoi, codecs, voie audio ouverte. */
+export const encoderAudioEtat = (hautParleur, micro, opus = false, pcm = false, voie = false) =>
+  Uint8Array.of(T_AUDIO_ETAT, (hautParleur ? AUDIO_BIT.HAUT_PARLEUR : 0) | (micro ? AUDIO_BIT.MICRO : 0) | (opus ? AUDIO_BIT.OPUS : 0) | (pcm ? AUDIO_BIT.PCM : 0) | (voie ? AUDIO_BIT.VOIE : 0));
 export function decoderAudioEtat(trame) {
   if (!trame || trame[0] !== T_AUDIO_ETAT || trame.length < 2) return null;
   return {
@@ -87,6 +87,7 @@ export function decoderAudioEtat(trame) {
     micro: (trame[1] & AUDIO_BIT.MICRO) !== 0,
     opus: (trame[1] & AUDIO_BIT.OPUS) !== 0,
     pcm: (trame[1] & AUDIO_BIT.PCM) !== 0,
+    voie: (trame[1] & AUDIO_BIT.VOIE) !== 0,
   };
 }
 
