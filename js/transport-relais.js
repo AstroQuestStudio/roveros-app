@@ -6,7 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 
 export class TransportRelais extends Transport {
@@ -114,7 +114,7 @@ export class TransportRelais extends Transport {
   reglerFps(fps) { this.session.envoyer(Uint8Array.of(T_VIDEO, 4, fps >= 60 ? 60 : 30)); }
 
   /** Taille de la vidéo : 720 ou 1080 (hauteur du plus petit côté). */
-  reglerTaille(hauteur) { this.session.envoyer(Uint8Array.of(T_VIDEO, 5, hauteur >= 1080 ? 1 : 0)); }
+  reglerTaille(hauteur) { this.session.envoyer(Uint8Array.of(T_VIDEO, 5, encoderTaille(hauteur))); }
 
   /** Demande au téléphone de passer à la caméra suivante (grand-angle, etc.). */
   changerCamera() { this.session.envoyer(Uint8Array.of(T_VIDEO, 2)); }

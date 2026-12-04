@@ -17,6 +17,10 @@ export const ETAT_RELAIS = { ROVER_CONNECTE: 1, ROVER_ABSENT: 2, ARRET_SILENCE: 
 // Sous-commandes vidéo « pro » (poste -> téléphone, T_VIDEO) : [6, zoom×10] [7, 0|1] torche, [8, 0|1] mise au point verrouillée,
 // [9, 2×EV+8] exposition (demi-pas). Le téléphone borne chaque valeur à ce que sa caméra sait faire.
 export const VIDEO = { ZOOM: 6, TORCHE: 7, MISE: 8, EXPOSITION: 9 };
+/** Taille de la vidéo (hauteur) <-> octet de la sous-commande [5, o] : 0 = 720 (compatible), 1 = 1080, 2 = 540, 3 = 360, 4 = 240. */
+const TAILLES = [720, 1080, 540, 360, 240];
+export function encoderTaille(h) { const i = TAILLES.indexOf(h); return i >= 0 ? i : (h >= 1080 ? 1 : 0); }
+export function decoderTaille(o) { return TAILLES[o] ?? 720; }
 /** Zoom (facteur) -> octet : ×10, borné à 1…255 (0,5× = 5). */
 export function encoderZoom(z) { return Math.max(1, Math.min(255, Math.round((Number(z) || 1) * 10))); }
 export function decoderZoom(o) { return o / 10; }

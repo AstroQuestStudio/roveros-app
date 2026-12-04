@@ -30,16 +30,57 @@ export const TYPE_CLE = 1;
 export const TYPE_DELTA = 2;
 export const TYPE_CONFIG = 3; // [3, codec en UTF-8] : annonce le profil H.264 avant une image clé
 
+/**
+ * Échelle de qualité, de la meilleure à la plus légère. Quand la liaison sature malgré le débit au plus bas du niveau, la vidéo
+ * descend d'un cran (taille et cadence) : les ordres de pilotage passent toujours en premier. Elle remonte (jamais au-dessus du
+ * profil choisi au poste) après 20 s sans gêne.
+ */
+export const ECHELLE = [
+  { hauteur: 1080, fps: 60, depart: 7_000_000, min: 2_500_000, max: 10_000_000 },
+  { hauteur: 1080, fps: 30, depart: 6_000_000, min: 2_000_000, max: 10_000_000 },
+  { hauteur: 720, fps: 60, depart: 3_500_000, min: 1_500_000, max: 5_000_000 },
+  { hauteur: 720, fps: 30, depart: 3_000_000, min: 1_000_000, max: 5_000_000 },
+  { hauteur: 540, fps: 30, depart: 1_600_000, min: 600_000, max: 3_000_000 },
+  { hauteur: 360, fps: 24, depart: 800_000, min: 300_000, max: 1_500_000 },
+  { hauteur: 240, fps: 15, depart: 350_000, min: 120_000, max: 700_000 },
+];
+
+/** Indice du niveau de l'échelle pour cette taille et cette cadence (le plus proche en dessous si la combinaison n'existe pas). */
+export function niveauPour(hauteur, fps) {
+  const exact = ECHELLE.findIndex((l) => l.hauteur === hauteur && l.fps === fps);
+  if (exact >= 0) return exact;
+  const i = ECHELLE.findIndex((l) => l.hauteur <= hauteur && l.fps <= fps);
+  return i >= 0 ? i : ECHELLE.length - 1;
+}
+
+/** Hauteur acceptée parmi 1080 / 720 / 540 / 360 / 240 (la plus grande qui ne dépasse pas la demande). */
+export function hauteurPermise(h) { return h >= 1080 ? 1080 : h >= 720 ? 720 : h >= 540 ? 540 : h >= 360 ? 360 : 240; }
+/** Cadence acceptée : 60, 30, 24 ou 15 i/s. */
+export function fpsPermis(f) { return f >= 60 ? 60 : f >= 30 ? 30 : f >= 24 ? 24 : 15; }
+
 /** Débit de départ selon la taille et la cadence (le débit s'adapte ensuite à la liaison). */
 export function debitDepart(hauteur, fps) {
-  return hauteur >= 1080 ? (fps > 30 ? 7_000_000 : 6_000_000) : (fps > 30 ? 3_500_000 : 3_000_000);
+  return ECHELLE[niveauPour(hauteur, fps)].depart;
+}
+
+/**
+ * Décision de niveau, une fois par seconde : -1 = monter en qualité, +1 = descendre, 0 = rester.
+ * @param {number} niveau  niveau actuel ; @param {number} plafond  niveau choisi au poste (on ne monte pas au-dessus)
+ * @param {number} saturesS  secondes de suite où la file sature alors que le débit est déjà au plus bas du niveau
+ * @param {number} bonnesS  secondes de suite où tout passe au débit maximal du niveau
+ * @param {boolean} montePermis  faux juste après une descente (évite de monter et redescendre en boucle)
+ */
+export function decisionNiveau({ niveau, plafond, saturesS, bonnesS, montePermis = true }) {
+  if (saturesS >= 3 && niveau < ECHELLE.length - 1) return 1;
+  if (bonnesS >= 20 && niveau > plafond && montePermis) return -1;
+  return 0;
 }
 
 /**
  * Plafond de débit : 5 Mbit/s en 720p, 10 Mbit/s en 1080p. Au-delà la file d'attente du Wi-Fi du téléphone grossit et retarde AUSSI
  * les ordres de pilotage (latence de 110 ms portée à 200 ms avec 7 Mbit/s de vidéo, mesuré).
  */
-export function debitMax(hauteur) { return hauteur >= 1080 ? 10_000_000 : 5_000_000; }
+export function debitMax(hauteur) { return hauteur >= 1080 ? 10_000_000 : hauteur >= 720 ? 5_000_000 : hauteur >= 540 ? 3_000_000 : hauteur >= 360 ? 1_500_000 : 700_000; }
 
 /** Niveau H.264 (hexadécimal) assez haut pour cette taille et cette cadence (macroblocs/seconde). */
 export function niveauH264(largeur, hauteur, fps) {
@@ -85,8 +126,8 @@ export async function configH264(largeur, hauteur, fps, debit) {
 }
 
 /** Débit suivant selon l'arriéré d'envoi : on baisse vite quand ça sature, on remonte doucement quand tout passe. */
-export function adapterDebit(debit, enAttenteOctets, secondesCalmes, plafond = DEBIT_MAX) {
-  if (enAttenteOctets > 100 * 1024) return { debit: Math.max(DEBIT_MIN, Math.round(debit * 0.7)), calmes: 0 };
+export function adapterDebit(debit, enAttenteOctets, secondesCalmes, plafond = DEBIT_MAX, plancher = DEBIT_MIN) {
+  if (enAttenteOctets > 100 * 1024) return { debit: Math.max(plancher, Math.round(debit * 0.7)), calmes: 0 };
   if (enAttenteOctets < 8 * 1024 && secondesCalmes >= 4) return { debit: Math.min(plafond, Math.round(debit * 1.15)), calmes: 0 };
   return { debit, calmes: enAttenteOctets < 8 * 1024 ? secondesCalmes + 1 : 0 };
 }
@@ -116,6 +157,8 @@ export class EmetteurVideo extends EventTarget {
     this._garde = null;
     this._adapt = null;
     this._calmes = 0;
+    this._plafond = niveauPour(720, 60); // niveau choisi au poste : l'adaptation automatique ne monte pas au-dessus
+    this._saturesS = 0; this._bonnesS = 0; this._interdit = null; // adaptation automatique de la qualité
     this.cameras = [];
     this.indexCamera = -1; // -1 : caméra arrière par défaut
     // réglages demandés par le poste, mémorisés : réappliqués à chaque ouverture de caméra, bornés à ses capacités
@@ -194,7 +237,7 @@ export class EmetteurVideo extends EventTarget {
       this._memoriserCapacites(this._flux.getVideoTracks()[0], 'caméra fictive');
       return;
     }
-    const base = { width: { ideal: this.hauteur >= 1080 ? 1920 : 1280 }, height: { ideal: this.hauteur }, frameRate: { ideal: this.fps } };
+    const base = { width: { ideal: 2 * Math.round(this.hauteur * 16 / 18) }, height: { ideal: this.hauteur }, frameRate: { ideal: this.fps } };
     const video = this.indexCamera >= 0 && this.cameras[this.indexCamera]
       ? { ...base, deviceId: { exact: this.cameras[this.indexCamera].deviceId } }
       : { ...base, facingMode: 'environment' };
@@ -278,8 +321,25 @@ export class EmetteurVideo extends EventTarget {
 
   _adapterDebit() {
     if (this.mode !== 'h264' || this._encodeur?.state !== 'configured') return;
-    const r = adapterDebit(this.debit, this.session.enAttente, this._calmes, debitMax(this.hauteur));
+    const niv = niveauPour(this.hauteur, this.fps);
+    const lv = ECHELLE[niv];
+    const r = adapterDebit(this.debit, this.session.enAttente, this._calmes, debitMax(this.hauteur), lv.min);
     this._calmes = r.calmes;
+    // Qualité automatique : la file sature alors que le débit est déjà au plus bas -> on descend d'un cran ; tout passe au plus haut
+    // pendant 20 s -> on remonte (jamais au-dessus du profil choisi au poste, ni juste après une descente).
+    const sature = this.session.enAttente > 100 * 1024 || (this._encodeur?.encodeQueueSize ?? 0) > 3;
+    this._saturesS = sature && this.debit <= lv.min * 1.05 ? this._saturesS + 1 : 0;
+    this._bonnesS = !sature && this.session.enAttente < 8 * 1024 && this.debit >= lv.max * 0.95 ? this._bonnesS + 1 : 0;
+    const montePermis = !(this._interdit && this._interdit.niveau === niv - 1 && performance.now() < this._interdit.jusqua);
+    const d = decisionNiveau({ niveau: niv, plafond: this._plafond, saturesS: this._saturesS, bonnesS: this._bonnesS, montePermis });
+    if (d !== 0) {
+      const n = ECHELLE[niv + d];
+      this._saturesS = 0; this._bonnesS = 0;
+      if (d > 0) this._interdit = { niveau: niv, jusqua: performance.now() + 60_000 };
+      this._noter(`Liaison ${d > 0 ? 'chargée' : 'bonne'} : vidéo ${d > 0 ? 'réduite' : 'relevée'} à ${n.hauteur}p ${n.fps} i/s.`);
+      this._demanderQualite(n.fps, n.hauteur);
+      return;
+    }
     if (r.debit !== this.debit) {
       this.debit = r.debit;
       try { this._encodeur.configure({ ...this._configEncodeur, bitrate: this.debit }); this._cleDemandee = true; } catch { /* reconfiguration refusée : on garde */ }
@@ -298,10 +358,16 @@ export class EmetteurVideo extends EventTarget {
   /** Le poste demande une cadence (30 ou 60 i/s) et/ou une taille (720 ou 1080) : on rouvre la caméra et l'encodeur. */
   reglerQualite({ fps, hauteur } = {}) {
     const base = this._voulu ?? { fps: this.fps, hauteur: this.hauteur };
-    this._voulu = {
-      fps: fps === undefined ? base.fps : (fps >= 60 ? 60 : 30),
-      hauteur: hauteur === undefined ? base.hauteur : (hauteur >= 1080 ? 1080 : 720),
-    };
+    const f = fps === undefined ? base.fps : fpsPermis(fps);
+    const h = hauteur === undefined ? base.hauteur : hauteurPermise(hauteur);
+    this._plafond = niveauPour(h, f); // le profil choisi au poste devient le plafond de l'adaptation automatique
+    this._interdit = null;
+    return this._demanderQualite(f, h);
+  }
+
+  /** Réouverture de la caméra à cette cadence et cette taille (demande du poste ou adaptation automatique). */
+  _demanderQualite(fps, hauteur) {
+    this._voulu = { fps, hauteur };
     // un profil envoie cadence et taille d'un coup : une seule réouverture, après 150 ms (les demandes suivantes sont fondues)
     if (this._enCours) { this._refaire = true; return this._enCours; }
     this._enCours = new Promise((r) => setTimeout(r, 150)).then(() => this._boucleQualite());

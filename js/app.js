@@ -2289,7 +2289,7 @@ $('#video-expo-plus').addEventListener('click', () => regleExpo(0.5));
 $('#video-torche').addEventListener('click', () => { torcheOn = !torcheOn; majReglagesVideo(); essayer(() => S.transport?.reglerTorche?.(torcheOn)); });
 $('#video-mise').addEventListener('click', () => { verrouOn = !verrouOn; majReglagesVideo(); essayer(() => S.transport?.reglerMise?.(verrouOn)); });
 // Profil : cadence et taille d'un coup (le téléphone ne rouvre la caméra qu'une fois)
-const PROFILS_VIDEO = [{ nom: 'Fluide', hauteur: 720, fps: 60 }, { nom: 'Net', hauteur: 1080, fps: 30 }];
+const PROFILS_VIDEO = [{ nom: 'Fluide', hauteur: 720, fps: 60 }, { nom: 'Net', hauteur: 1080, fps: 30 }, { nom: 'Éco', hauteur: 360, fps: 24 }];
 let profilVideo = 0;
 $('#video-profil').addEventListener('click', () => {
   profilVideo = (profilVideo + 1) % PROFILS_VIDEO.length;

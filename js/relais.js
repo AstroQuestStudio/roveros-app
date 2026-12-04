@@ -5,7 +5,7 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, decoderZoom, decoderExposition } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 
@@ -128,7 +128,7 @@ export class Relais extends EventTarget {
     else if (code === 2) e?.suivante();
     else if (code === 3) e?.forcerCle();
     else if (code === 4) e?.reglerFps(o ?? 30);
-    else if (code === 5) e?.reglerQualite({ hauteur: o === 1 ? 1080 : 720 });
+    else if (code === 5) e?.reglerQualite({ hauteur: decoderTaille(o ?? 0) });
     else if (code === 6) e?.reglerZoom(decoderZoom(o ?? 10));
     else if (code === 7) e?.reglerTorche(o === 1);
     else if (code === 8) e?.reglerMise(o === 1);
