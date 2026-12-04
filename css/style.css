@@ -1090,3 +1090,9 @@ body.jpo-public #console { display: none !important; }
 .rl-reglage { display: flex; gap: 10px; align-items: center; }
 .rl-banniere { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--negatif); color: #fff; font-weight: 700; }
 .rl-banniere[hidden] { display: none; }
+
+/* ===== Tir : gros bouton et case du recul (app.js, index.html) ===== */
+.sons-tir { min-height: 120px; width: 100%; max-width: 420px; font-size: 40px; font-weight: 800; letter-spacing: .08em; border-radius: 18px; border: 2px solid var(--negatif); background: var(--negatif); color: #fff; cursor: pointer; }
+.sons-tir:active, .sons-tir:focus-visible { filter: brightness(1.15); }
+.sons-recul { align-items: flex-start; }
+.sons-recul .note { font-size: 13px; }

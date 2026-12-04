@@ -670,6 +670,8 @@
     <section id="vue-sons" class="vue defilant" aria-label="Sons du rover">
       <div class="sons-entete">
         <h2>Sons du rover</h2>
+        <button type="button" class="sons-tir" id="sons-tir" aria-label="Tir : joue le son du tir sur le téléphone">TIR</button>
+        <label class="sons-reglage sons-recul"><input type="checkbox" id="sons-recul"> Recul du tir <span class="note">(une secousse : environ 5 cm en arrière puis autant en avant ; désactivé par défaut ; refusé si un obstacle est vu ou sans information récente)</span></label>
         <p class="note">Un clic, ou la touche 1 à 9 (rien d'autre à l'écran). Échap coupe tout. Le téléphone joue le son depuis son cache.</p>
         <label class="sons-reglage"><input type="checkbox" id="sons-en-plus"> Laisser le son en cours (en plus)</label>
         <label class="sons-reglage">Volume <input type="range" id="sons-volume" min="0" max="100" value="100"></label>

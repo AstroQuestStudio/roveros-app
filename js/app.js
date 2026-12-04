@@ -30,6 +30,7 @@ import { normaliser180 } from './lissage.js';
 import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patrouille.js';
 import { ControleurMicroPc } from './micro-pc.js';
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
+import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
 import { initFigures } from './figures-panneau.js';
 import { PORTEE_ALLER_MAX } from './repere.js';
 import { diagnosticMateriel, aDiagnosticEtendu } from './materiel.js';
@@ -2612,6 +2613,7 @@ async function montrerSons() {
       },
       arreter: () => { if (S.transport?.nom === 'relais') S.transport.arreterSons(); },
       volume: (g) => { if (S.transport?.nom === 'relais') S.transport.volumeSons(g); },
+      tir: () => tirer(),
     },
   });
 }
@@ -2638,4 +2640,46 @@ function surEtatAudioTel(d) {
     : "Micro coupé. Il ne s'ouvre que si vous l'activez ici.";
   $('#rl-avert-code').hidden = !(d.micOn && $('#rl-code')?.value.trim() === '0001');
   if (relais) relais.dernierEtatAudio = d;
+}
+
+// ============================================================================
+// 12. Tir : le son du tir sur le téléphone et, si la case est cochée, le recul du rover (recul-tir.js)
+// ============================================================================
+
+// Le recul passe par le pilote (source « sons ») : mêmes sécurités que les commandes du PC.
+const caseRecul = $('#sons-recul');
+const stockageRecul = (() => { try { return globalThis.localStorage; } catch { return null; } })();
+if (caseRecul) {
+  caseRecul.checked = lireReculPref(stockageRecul);
+  caseRecul.addEventListener('change', () => ecrireReculPref(stockageRecul, caseRecul.checked));
+}
+
+/** Refus du recul, avec les informations déjà reçues du rover (jamais inventées : sans information, on refuse). */
+function gardeRecul() {
+  return raisonRefusRecul({
+    active: !!caseRecul?.checked,
+    urgence: S.urgence.actif,
+    liaison: !!S.transport?.connecte,
+    etat: S.leger ? null : S.etat,
+    dernierEtatMs: S.tEtat ?? -Infinity,
+    maintenant: performance.now(),
+    sonarCm: S.leger ? NaN : S.etat?.sonar,
+  });
+}
+
+const recul = new Recul({
+  appliquer: (y) => pilote.maj('sons', { x: 0, y, w: 0 }),
+  garde: gardeRecul,
+  surFin: (raison) => { if (raison !== 'fin de l’impulsion') noter('err', `Recul arrêté : ${raison}`); },
+});
+pilote.surManuel = () => recul.annuler('commande du pilote'); // doigt, clavier, manette, arrêt : le recul s'arrête aussitôt
+setInterval(() => recul.tick(performance.now()), 20);
+
+/** Le tir : le son part toujours (sauf arrêt d'urgence) ; le recul part seulement si la case est cochée et sans refus. */
+function tirer() {
+  if (S.urgence.actif) { afficherToast('err', "Arrêt d'urgence actif : tir refusé"); return; }
+  if (S.transport?.nom === 'relais') S.transport.envoyerSon('tir', false);
+  if (!caseRecul?.checked) return;
+  const r = recul.demarrer(fractionRecul(PREF.vitesse));
+  if (!r.ok) noter('err', `Recul refusé : ${r.raison}`);
 }

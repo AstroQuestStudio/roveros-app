@@ -10,6 +10,8 @@ export const ID_SON = /^[A-Za-z0-9][A-Za-z0-9-]{0,23}$/;
 const FICHIER_SON = /^sons\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(wav|mp3|ogg|m4a)$/i;
 export const CLE_FAVORIS = 'roveros.sons.favoris';
 export const NOM_FAVORIS = 'Favoris';
+/** Le son du tir a son propre gros bouton (avec le recul du rover) : il n'apparaît pas dans la grille. */
+export const TIR_ID = 'tir';
 
 /**
  * Valide la liste lue dans index.json. Un élément invalide est ignoré (et compté), jamais une erreur fatale.
@@ -214,7 +216,8 @@ export class LecteurSonsTel extends EventTarget {
  * arreter(), volume(gain) }. `stockage` : localStorage (ou équivalent) pour les favoris. Renvoie { dispose }.
  * Le libellé « en lecture » est indicatif : le PC ne reçoit pas de confirmation de lecture ; il suit la durée du son.
  */
-export function monterPanneauSons(racine, { sons, stockage = globalThis.localStorage, commandes, doc = globalThis.document }) {
+export function monterPanneauSons(racine, { sons: tous, stockage = globalThis.localStorage, commandes, doc = globalThis.document }) {
+  const sons = tous.filter((s) => s.id !== TIR_ID);
   let favoris = lireFavoris(stockage);
   let minuterie = null;
   const enLecture = doc.getElementById('sons-en-lecture');
@@ -285,6 +288,9 @@ export function monterPanneauSons(racine, { sons, stockage = globalThis.localSto
     }
   };
 
+  const tir = doc.getElementById('sons-tir');
+  const onTir = () => commandes.tir?.();
+  tir?.addEventListener('click', onTir);
   const volume = doc.getElementById('sons-volume');
   const onVolume = () => commandes.volume(Number(volume.value) / 100);
   const onArret = () => { commandes.arreter(); afficherEnCours(null); };
@@ -299,6 +305,7 @@ export function monterPanneauSons(racine, { sons, stockage = globalThis.localSto
       clearTimeout(minuterie);
       volume?.removeEventListener('input', onVolume);
       arret?.removeEventListener('click', onArret);
+      tir?.removeEventListener('click', onTir);
       doc.removeEventListener('keydown', clavier);
     },
   };
