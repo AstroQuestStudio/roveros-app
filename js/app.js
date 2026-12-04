@@ -34,6 +34,8 @@ import { diagnosticMateriel, aDiagnosticEtendu } from './materiel.js';
 import { detecterFirmware, libelleFirmware } from './firmware.js';
 import { CourseJeu } from './course-ui.js';
 import { Demo, annonceDemo, COMMANDE_DEMO } from './demo.js';
+import { DemoJpo } from './demo-jpo.js';
+import { rendreBandeau, appliquerModePublic } from './demo-jpo-ui.js';
 import {
   lireEnteteMaj, verifierCompatibilitePaquet, tailleBlocPourMtu, PilotageMaj, verifierApresRedemarrage,
 } from './maj.js';
@@ -91,6 +93,48 @@ const suiviTension = new SuiviTension();
 const journal = new JournalSeance();
 const courseJeu = new CourseJeu(document); // carte Course : sans effet hors course
 const demo = new Demo(); // carte « Démo » de l'onglet Modes (demo.js)
+
+// Démo JPO : enchaînement piloté (demo-jpo.js). Ses commandes vont directement au transport :
+// « mode arret » doit partir même pendant un arrêt d'urgence (envoyerTexte refuse tout sauf infos/params).
+const jpoEls = {
+  bandeau: $('#jpo-bandeau'), titre: $('#jpo-titre'), annonce: $('#jpo-annonce'), barre: $('#jpo-barre'),
+  temps: $('#jpo-temps'), etape: $('#jpo-etape'), pause: $('#jpo-pause'),
+};
+let minuterieJpo = null;
+const demoJpo = new DemoJpo({
+  envoyer: (texte) => { if (!S.transport?.connecte) return false; S.transport.envoyer(encoderTexte(texte)); return true; },
+  lire: () => ({ connecte: Boolean(S.transport?.connecte), tension: S.etat?.tension, modes: S.modes ?? [] }),
+  surEtape: (e) => noter('evt', `Démo JPO : ${e.titre}`, { toast: false }),
+  surFin: (raison) => {
+    clearInterval(minuterieJpo);
+    appliquerModePublic(false);
+    majDemoJpo();
+    noter(raison === 'fin' ? 'evt' : 'err', `Démo JPO terminée (${raison})`, { toast: false });
+    majVerrouEcran();
+  },
+});
+function majDemoJpo() {
+  rendreBandeau(jpoEls, demoJpo.vue());
+  $('#btn-jpo-lancer').disabled = demoJpo.actif || !S.transport?.connecte;
+}
+function demarrerDemoJpo() {
+  const r = demoJpo.demarrer();
+  if (!r.ok) {
+    afficherToast('err', { liaison: 'Pas de liaison avec le rover', modes: "Le rover n'a pas encore annoncé ses comportements", tension: 'Batterie trop faible (moins de 5,6 V) : changez les piles', deja: 'La démo tourne déjà' }[r.raison]);
+    return;
+  }
+  appliquerModePublic($('#jpo-public').checked);
+  clearInterval(minuterieJpo);
+  minuterieJpo = setInterval(() => { demoJpo.tic(); majDemoJpo(); }, 250);
+  majDemoJpo();
+  majVerrouEcran();
+  vibrer(15);
+}
+$('#btn-jpo-lancer').addEventListener('click', demarrerDemoJpo);
+$('#jpo-public').addEventListener('change', (ev) => appliquerModePublic(ev.target.checked && demoJpo.actif));
+jpoEls.pause.addEventListener('click', () => { if (demoJpo.vue().enPause) demoJpo.reprendre(); else demoJpo.pauser(); majDemoJpo(); });
+$('#jpo-passer').addEventListener('click', () => { demoJpo.passer(); majDemoJpo(); });
+$('#jpo-arreter').addEventListener('click', () => { demoJpo.arreter(); majDemoJpo(); });
 const stockageJournal = new StockageJournal(journal);
 stockageJournal.charger().then((ok) => { if (ok && $('#dlg-journal').open) rendreJournal(); });
 stockageJournal.demarrer(3000);
@@ -494,6 +538,7 @@ function surEtatLiaison(t, { etat, message }) {
   poserTexte($('#liaison-texte'), etat === 'connecte' ? nomLiaison(t) : LIBELLES_ETAT[etat]);
   puce.title = etat === 'connecte' ? 'Liaison établie' : (message || (etat === 'deconnecte' ? 'Touchez pour vous connecter' : ''));
   demo.liaison(etat === 'connecte');
+  majDemoJpo();
   afficherDemo();
   majMenuRover();
   $('#carte-vide').hidden = etat === 'connecte' || carte.rover.ok;
@@ -1214,6 +1259,7 @@ function envoyerUrgence(actif) {
 function declencherUrgence() {
   if (S.urgence.actif) return;
   courseJeu.arreter(performance.now());
+  demoJpo.urgence(); // avant le verrou : « mode arret » doit partir
   S.urgence.actif = true;
   S.urgence.essais = 0;
   pilote.bloque = true;
@@ -1246,6 +1292,7 @@ function confirmerUrgence(e, depuisBoucle = false) {
   } else if (!S.urgence.actif && rover && !depuisBoucle) {
     // Le rover est en urgence sans que nous l'ayons demandé (bouton physique, autre téléphone) : on s'aligne.
     courseJeu.arreter(performance.now());
+    demoJpo.urgence(); // le rover est en urgence (bouton physique, autre téléphone)
     S.urgence.actif = true; pilote.bloque = true; pilote.toutArreter();
     manetteXY.relacher(); manetteRot.relacher();
     majUrgenceUI();
@@ -1523,7 +1570,7 @@ $('#incl-plein').addEventListener('input', (ev) => { incl.pleinDeg = Number(ev.t
 // -- Écran allumé, plein écran, menu contextuel --
 let verrouEcran = null;
 async function majVerrouEcran() {
-  const veut = PREF.ecran && S.transport?.connecte && !document.hidden;
+  const veut = (PREF.ecran || demoJpo.actif) && S.transport?.connecte && !document.hidden; // la démo JPO garde l'écran allumé
   try {
     if (veut && !verrouEcran && navigator.wakeLock) {
       verrouEcran = await navigator.wakeLock.request('screen');

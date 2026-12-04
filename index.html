@@ -425,8 +425,37 @@
           <p id="demo-detail" class="petit"></p>
           <p id="demo-resultat" class="petit chiffres"></p>
         </section>
+
+        <section class="bloc-outil" id="jpo-boite" aria-label="Démo JPO">
+          <div class="bloc-outil-tete">
+            <h2>Démo JPO</h2>
+            <span class="petit">Enchaîne une présentation toute seule</span>
+          </div>
+          <p class="aide">Le rover dessine la salle, revient à sa base, puis vous suit. Une pause, un passage à l'étape suivante ou un arrêt se règlent depuis le bandeau.</p>
+          <div class="rangee-boutons">
+            <button type="button" class="bouton plein" id="btn-jpo-lancer" disabled>Lancer la démo JPO</button>
+          </div>
+          <label class="reglage-ligne"><span>Mode public</span><input type="checkbox" id="jpo-public"></label>
+          <p class="aide">Pendant la démo, le mode public masque la navigation et les réglages.</p>
+        </section>
       </div>
     </section>
+
+    <!-- Bandeau de la Démo JPO : grand format, sous la barre du haut, au-dessus de la carte, sous le bouton d'urgence -->
+    <div id="jpo-bandeau" class="jpo-bandeau" role="status" aria-live="polite" hidden>
+      <div class="jpo-tete">
+        <span class="jpo-etape" id="jpo-etape">Étape 1</span>
+        <span class="jpo-temps chiffres" id="jpo-temps">—</span>
+      </div>
+      <p class="jpo-titre" id="jpo-titre"></p>
+      <p class="jpo-annonce" id="jpo-annonce"></p>
+      <div class="jpo-barre" aria-hidden="true"><span class="jpo-barre-fill" id="jpo-barre"></span></div>
+      <div class="jpo-boutons">
+        <button type="button" class="bouton" id="jpo-pause" aria-pressed="false">Pause</button>
+        <button type="button" class="bouton" id="jpo-passer">Étape suivante</button>
+        <button type="button" class="bouton" id="jpo-arreter">Arrêter</button>
+      </div>
+    </div>
 
     <!-- ===== Tableau de bord ===== -->
     <section id="vue-bord" class="vue defilant" aria-label="Tableau de bord">
