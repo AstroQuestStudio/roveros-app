@@ -28,7 +28,7 @@ export const T_AUDIO = 0xf6;
 export const AUDIO_CMD = { FERMER: 0, OUVRIR: 1, ECOUTE: 2 };
 /** État audio (téléphone -> poste) : [0xF7, bits] ; bit 1 = haut-parleur actif, bit 2 = micro du téléphone actif et en envoi. */
 export const T_AUDIO_ETAT = 0xf7;
-export const AUDIO_BIT = { HAUT_PARLEUR: 1, MICRO: 2, OPUS: 4 }; // OPUS : ce téléphone décode l'Opus (sinon le poste envoie du µ-law)
+export const AUDIO_BIT = { HAUT_PARLEUR: 1, MICRO: 2, OPUS: 4, PCM: 8 }; // OPUS : ce téléphone décode l'Opus ; PCM : il décode le PCM 16 bits 16 kHz
 /** Écran du téléphone (poste -> téléphone) : [0xF8, 1] demande le voile noir, [0xF8, 0] demande l'écran allumé (toujours accepté). */
 export const T_ECRAN = 0xf8;
 export const encoderEcran = (noir) => Uint8Array.of(T_ECRAN, noir ? 1 : 0);
@@ -78,11 +78,33 @@ export function decoderAudio(trame) {
 }
 
 /** État audio (téléphone -> poste) : haut-parleur actif, micro du téléphone actif et en envoi. */
-export const encoderAudioEtat = (hautParleur, micro, opus = false) =>
-  Uint8Array.of(T_AUDIO_ETAT, (hautParleur ? AUDIO_BIT.HAUT_PARLEUR : 0) | (micro ? AUDIO_BIT.MICRO : 0) | (opus ? AUDIO_BIT.OPUS : 0));
+export const encoderAudioEtat = (hautParleur, micro, opus = false, pcm = false) =>
+  Uint8Array.of(T_AUDIO_ETAT, (hautParleur ? AUDIO_BIT.HAUT_PARLEUR : 0) | (micro ? AUDIO_BIT.MICRO : 0) | (opus ? AUDIO_BIT.OPUS : 0) | (pcm ? AUDIO_BIT.PCM : 0));
 export function decoderAudioEtat(trame) {
   if (!trame || trame[0] !== T_AUDIO_ETAT || trame.length < 2) return null;
-  return { hautParleur: (trame[1] & AUDIO_BIT.HAUT_PARLEUR) !== 0, micro: (trame[1] & AUDIO_BIT.MICRO) !== 0, opus: (trame[1] & AUDIO_BIT.OPUS) !== 0 };
+  return {
+    hautParleur: (trame[1] & AUDIO_BIT.HAUT_PARLEUR) !== 0,
+    micro: (trame[1] & AUDIO_BIT.MICRO) !== 0,
+    opus: (trame[1] & AUDIO_BIT.OPUS) !== 0,
+    pcm: (trame[1] & AUDIO_BIT.PCM) !== 0,
+  };
+}
+
+/**
+ * Mesure de réception (téléphone -> poste, toutes les secondes pendant la voix) : [0xF9, codec, tampon ms, reçus (2), pertes (2),
+ * retards (2)]. Le poste la lit dans le panneau Qualité. codec 255 = inconnu.
+ */
+export const T_VOIX_STAT = 0xf9;
+const u16 = (v) => Math.max(0, Math.min(65535, Math.round(Number(v) || 0)));
+export function encoderVoixStat({ codec = null, tamponMs = 0, recus = 0, pertes = 0, retards = 0 } = {}) {
+  const r = u16(recus); const p = u16(pertes); const q = u16(retards);
+  return Uint8Array.of(T_VOIX_STAT, codec == null ? 255 : codec & 0xff, Math.max(0, Math.min(255, Math.round(tamponMs) || 0)),
+    r >> 8, r & 0xff, p >> 8, p & 0xff, q >> 8, q & 0xff);
+}
+export function decoderVoixStat(trame) {
+  if (!trame || trame[0] !== T_VOIX_STAT || trame.length < 9) return null;
+  const mot = (i) => (trame[i] << 8) | trame[i + 1];
+  return { codec: trame[1] === 255 ? null : trame[1], tamponMs: trame[2], recus: mot(3), pertes: mot(5), retards: mot(7) };
 }
 
 // Sous-commandes vidéo « pro » (poste -> téléphone, T_VIDEO) : [6, zoom×10] [7, 0|1] torche, [8, 0|1] mise au point verrouillée,

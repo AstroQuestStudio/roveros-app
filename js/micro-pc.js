@@ -2,39 +2,71 @@
 //   - PC -> téléphone : le micro du PC (bouton « Parler », appui maintenu) est joué par le haut-parleur du téléphone ;
 //   - téléphone -> PC : le micro du téléphone (interrupteur local, jamais à distance) est écouté sur le PC (« Écouter le rover »).
 // Une seule voie MQTT (topics audio / audio-tel, relais-liaison.js) porte les deux sens, sans séquence du relais : chaque paquet
-// porte son propre numéro (16 bits). Codec : Opus (WebCodecs) si les deux appareils le savent, sinon µ-law 16 kHz.
+// porte son propre numéro (16 bits). Codec : Opus 48 kHz si les deux appareils le savent, sinon PCM 16 bits 16 kHz (non compressé).
+// µ-law 8 bits 16 kHz ne sert plus qu'à décoder un ancien client.
 //
 // La première partie du fichier est PURE (pas de window, navigator ni AudioContext à l'import) : format des paquets, numéros
-// de séquence, µ-law, rééchantillonnage, gain, limiteur, niveau, tampon anti-gigue, anti-larsen, machine de prise de parole.
-// La seconde partie (adaptateurs navigateur) n'est utilisée qu'à l'exécution ; rien n'est enregistré ni stocké.
+// de séquence, codecs, filtres, tampon anti-gigue adaptatif, dissimulation, fondus, anti-larsen, machine de prise de parole,
+// résumé de qualité. La seconde partie (adaptateurs navigateur) n'est utilisée qu'à l'exécution ; rien n'est enregistré ni stocké.
 
 // ============================================================================
 // 1. Paquets et numéros de séquence
 // ============================================================================
 
-export const CODEC = { ULAW16: 0, OPUS48: 1 };
-/** En-tête d'un paquet : [codec, seq (2 octets, big-endian)] puis la charge. */
+/** Codecs d'un paquet (4 bits de poids faible de l'octet d'en-tête). FIN : fin de parole, charge vide (le téléphone fond la voix). */
+export const CODEC = { ULAW16: 0, OPUS48: 1, PCM16: 2, FIN: 3 };
+export const NOM_CODEC = {
+  [CODEC.ULAW16]: 'µ-law 16 kHz 8 bits',
+  [CODEC.OPUS48]: 'Opus 48 kHz',
+  [CODEC.PCM16]: 'PCM 16 bits 16 kHz',
+};
+/**
+ * En-tête d'un paquet : [codec | durée, seq (2 octets, big-endian)] puis la charge. Les 4 bits de poids fort de l'octet de codec
+ * donnent la durée du paquet en dizaines de ms (0 = 60 ms, valeur des anciens paquets).
+ */
 export const ENTETE_AUDIO = 3;
 export const SEQ_MOD = 65536;
-export const TRAME_MS = 60; // durée d'un paquet : 60 ms (≈ 17 messages/s, sous le plafond des relais)
+export const TRAME_MS = 60; // durée par défaut d'un paquet (relais VPS3 et HiveMQ : ≈ 17 messages/s)
+export const TRAME_MS_LIMITE = 100; // relais au débit de messages plus serré : paquets de 100 ms (10 messages/s)
+export const TRAME_OPUS_MS = 20; // une trame Opus ; un paquet regroupe TRAME_MS / 20 trames
 export const FREQ_ULAW = 16000;
+export const FREQ_PCM = 16000;
 export const FREQ_OPUS = 48000;
+export const FREQ_PASSE_HAUT = 80; // filtre passe-haut du micro avant l'encodeur (grondement, souffle)
+export const FREQ_ANTI_REPLI = 7000; // filtre passe-bas avant le passage à 16 kHz (évite le repliement des aigus)
+export const FONDU_S = 0.005; // fondu d'entrée et de sortie de la parole : 5 ms (pas de clic)
+export const TAMPON_MIN_S = 0.08;
+export const TAMPON_MAX_S = 0.2;
+const PAS_HAUSSE_S = 0.02;
+const PAS_BAISSE_S = 0.01;
+/** Dissimulation de perte : gain de la trame de remplacement, 1re, 2e, 3e trame manquante ; silence au-delà. */
+export const GAINS_DISSIMULATION = [0.7, 0.4, 0.15];
+const TROUS_MAX = 10;
 
-export function encoderPaquetAudio(codec, seq, charge) {
+export function encoderPaquetAudio(codec, seq, charge, trameMs = TRAME_MS) {
   const p = new Uint8Array(ENTETE_AUDIO + charge.length);
-  p[0] = codec & 0xff;
+  const duree = trameMs && trameMs !== TRAME_MS ? Math.round(trameMs / 10) & 0x0f : 0;
+  p[0] = ((duree << 4) | (codec & 0x0f)) & 0xff;
   p[1] = (seq >> 8) & 0xff;
   p[2] = seq & 0xff;
   p.set(charge, ENTETE_AUDIO);
   return p;
 }
 
-/** Lit un paquet ; null si trop court ou codec inconnu (un ancien client ou un paquet abîmé est simplement ignoré). */
+/**
+ * Lit un paquet ; null si trop court ou codec inconnu (un ancien client ou un paquet abîmé est simplement ignoré).
+ * Un paquet FIN peut n'avoir aucune charge ; les autres codecs en ont une.
+ */
 export function decoderPaquetAudio(octets) {
-  if (!octets || octets.length <= ENTETE_AUDIO) return null;
-  const codec = octets[0];
-  if (codec !== CODEC.ULAW16 && codec !== CODEC.OPUS48) return null;
-  return { codec, seq: (octets[1] << 8) | octets[2], charge: octets.subarray(ENTETE_AUDIO) };
+  if (!octets || octets.length < ENTETE_AUDIO) return null;
+  const codec = octets[0] & 0x0f;
+  const duree = octets[0] >> 4;
+  const trameMs = duree ? duree * 10 : TRAME_MS;
+  const seq = (octets[1] << 8) | octets[2];
+  if (codec === CODEC.FIN) return { codec, seq, charge: octets.subarray(ENTETE_AUDIO), trameMs };
+  if (octets.length <= ENTETE_AUDIO) return null;
+  if (codec !== CODEC.ULAW16 && codec !== CODEC.OPUS48 && codec !== CODEC.PCM16) return null;
+  return { codec, seq, charge: octets.subarray(ENTETE_AUDIO), trameMs };
 }
 
 /** Avance d'un numéro de séquence, modulo 65536. */
@@ -47,7 +79,7 @@ export function ecartSeq(attendu, recu) { return (((recu - attendu) % SEQ_MOD) +
 export function estEnRetard(attendu, recu) { return ecartSeq(attendu, recu) >= SEQ_MOD / 2; }
 
 /**
- * Charge Opus : plusieurs trames de 20 ms regroupées dans un même paquet de 60 ms.
+ * Charge Opus : plusieurs trames de 20 ms regroupées dans un même paquet.
  * Format : [nombre de trames] puis, pour chacune, [longueur (2 octets BE), octets].
  */
 export function encoderTramesOpus(trames) {
@@ -80,8 +112,24 @@ export function decoderTramesOpus(charge) {
   return trames;
 }
 
+/** Choix du codec : Opus si les deux appareils le décodent, sinon PCM 16 bits 16 kHz (µ-law seulement si le PCM n'est pas permis). */
+export function choisirCodec({ opus = false, pcm = true } = {}) {
+  if (opus) return CODEC.OPUS48;
+  return pcm ? CODEC.PCM16 : CODEC.ULAW16;
+}
+
+/** Durée des paquets selon le relais : VPS3 (3) et HiveMQ (0) acceptent 60 ms ; les autres, 100 ms (moins de messages/s). */
+export function trameMsPourRelais(indice) { return indice === 0 || indice === 3 ? TRAME_MS : TRAME_MS_LIMITE; }
+
+/** Configuration Opus voix : VoIP, parole, FEC, 48 kbit/s. `application` et `signal` ne sont pas dans la spec WebCodecs : ignorées. */
+export const CONFIG_OPUS_VOIX = {
+  codec: 'opus', sampleRate: FREQ_OPUS, numberOfChannels: 1, bitrate: 48000,
+  opus: { application: 'voip', signal: 'voice', frameDuration: 20000, complexity: 9, useinbandfec: true, packetlossperc: 10 },
+};
+export const CONFIG_OPUS_BASE = { codec: 'opus', sampleRate: FREQ_OPUS, numberOfChannels: 1, bitrate: 48000 };
+
 // ============================================================================
-// 2. µ-law (G.711) : 16 bits -> 8 bits, pour le repli sans Opus
+// 2. µ-law (G.711) pour décoder un ancien client, PCM 16 bits pour le repli
 // ============================================================================
 
 const BIAIS = 0x84;
@@ -120,11 +168,63 @@ export function decoderUlaw(octets) {
   return sortie;
 }
 
+/** Flottants (−1…1) -> PCM 16 bits little-endian, 2 octets par échantillon, sans compression. */
+export function encoderPcm16(flottants) {
+  const sortie = new Uint8Array(flottants.length * 2);
+  for (let i = 0; i < flottants.length; i++) {
+    const v = Math.max(-32768, Math.min(32767, Math.round(flottants[i] * 32767)));
+    sortie[2 * i] = v & 0xff;
+    sortie[2 * i + 1] = (v >> 8) & 0xff;
+  }
+  return sortie;
+}
+
+/** PCM 16 bits little-endian -> flottants (−1…1). */
+export function decoderPcm16(octets) {
+  const n = Math.floor(octets.length / 2);
+  const sortie = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const v = ((octets[2 * i] | (octets[2 * i + 1] << 8)) << 16) >> 16;
+    sortie[i] = v / 32768;
+  }
+  return sortie;
+}
+
 // ============================================================================
-// 3. Traitement du signal : rééchantillonnage, gain, limiteur, niveau
+// 3. Traitement du signal : filtres, rééchantillonnage, gain, limiteur, niveau
 // ============================================================================
 
-/** Rééchantillonnage linéaire (48 kHz -> 16 kHz pour le repli µ-law). */
+/**
+ * Filtre biquad (Robert Bristow-Johnson) : 'highpass' ou 'lowpass'. État gardé d'un bloc à l'autre, pour un flux continu.
+ */
+export class FiltreBiquad {
+  constructor(type, fc, fs, q = Math.SQRT1_2) {
+    const w = (2 * Math.PI * fc) / fs;
+    const c = Math.cos(w);
+    const al = Math.sin(w) / (2 * q);
+    let b0; let b1; let b2;
+    if (type === 'lowpass') { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; }
+    else { b0 = (1 + c) / 2; b1 = -(1 + c); b2 = (1 + c) / 2; }
+    const a0 = 1 + al;
+    this.b0 = b0 / a0; this.b1 = b1 / a0; this.b2 = b2 / a0;
+    this.a1 = (-2 * c) / a0; this.a2 = (1 - al) / a0;
+    this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0;
+  }
+
+  traiter(entree) {
+    const sortie = new Float32Array(entree.length);
+    for (let i = 0; i < entree.length; i++) {
+      const x = entree[i];
+      const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
+      this.x2 = this.x1; this.x1 = x;
+      this.y2 = this.y1; this.y1 = y;
+      sortie[i] = y;
+    }
+    return sortie;
+  }
+}
+
+/** Rééchantillonnage linéaire (48 kHz -> 16 kHz pour le repli PCM). Le filtre anti-repliement se met avant. */
 export function reechantillonner(entree, fIn, fOut) {
   if (fIn === fOut) return Float32Array.from(entree);
   const n = Math.floor((entree.length * fOut) / fIn);
@@ -150,13 +250,30 @@ export function appliquerGain(samples, gain) {
 }
 
 /**
- * Limiteur doux : aucun échantillon ne dépasse `plafond` (0,8 par défaut), sans crête dure qui sonne mal. C'est la protection
- * contre la saturation du haut-parleur et contre le larsen.
+ * Limiteur par tanh : tout le signal est déformé un peu (ancienne version, gardée pour le son du PC).
  */
 export function limiteur(samples, plafond = 0.8) {
   const p = Math.max(0.05, Math.min(1, plafond));
   const sortie = new Float32Array(samples.length);
   for (let i = 0; i < samples.length; i++) sortie[i] = p * Math.tanh(samples[i] / p);
+  return sortie;
+}
+
+/**
+ * Limiteur qui ne distord pas : strictement linéaire sous le seuil (0,7), puis une courbe continue (dérivée 1 au seuil)
+ * qui s'approche de 1 sans jamais le dépasser. Une voix normale ne passe donc jamais par la courbe.
+ */
+export function limiteurDoux(samples, seuil = 0.7) {
+  const s = Math.max(0.1, Math.min(0.99, seuil));
+  const reste = 1 - s;
+  const sortie = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) {
+    const x = samples[i];
+    const a = Math.abs(x);
+    if (a <= s) { sortie[i] = x; continue; }
+    const y = s + reste * Math.tanh((a - s) / reste);
+    sortie[i] = x < 0 ? -y : y;
+  }
   return sortie;
 }
 
@@ -190,62 +307,123 @@ export class Decoupeur {
   }
 }
 
+/**
+ * Dissimulation de perte : remplace `nTrames` trames manquantes par la fin du dernier morceau reçu, atténuée (0,7 puis 0,4,
+ * 0,15, puis silence). Vaut mieux qu'un silence sec, qui fait un claquement.
+ */
+export function dissimuler(dernier, nTrames, echParTrame) {
+  const sortie = new Float32Array(Math.max(0, nTrames) * echParTrame);
+  const L = dernier?.length ?? 0;
+  if (!L) return sortie;
+  for (let k = 0; k < nTrames; k++) {
+    const g = k < GAINS_DISSIMULATION.length ? GAINS_DISSIMULATION[k] : 0;
+    if (g === 0) break;
+    for (let i = 0; i < echParTrame; i++) sortie[k * echParTrame + i] = dernier[L - 1 - ((echParTrame - 1 - i) % L)] * g;
+  }
+  return sortie;
+}
+
+/** Points d'automatisation d'un gain pour un fondu d'entrée (0 -> 1 sur FONDU_S) à partir de `debutS`. */
+export function pointsFonduEntree(debutS, dureeS = FONDU_S) {
+  return [{ t: debutS, v: 0 }, { t: debutS + dureeS, v: 1 }];
+}
+
+/** Points d'automatisation d'un gain pour un fondu de sortie (1 -> 0 sur FONDU_S) qui se termine à `finS`. */
+export function pointsFonduSortie(finS, dureeS = FONDU_S) {
+  return [{ t: finS - dureeS, v: 1 }, { t: finS, v: 0 }];
+}
+
 // ============================================================================
-// 4. Tampon anti-gigue (côté réception)
+// 4. Tampon anti-gigue adaptatif (côté réception)
 // ============================================================================
 
 /**
  * Planifie les paquets reçus sur une ligne de temps (secondes, horloge de l'AudioContext). Règles :
- *   - tampon de 120 ms (entre 80 et 150) avant la première lecture et après chaque manque ;
- *   - un trou de numéros = silence de la durée des trames manquantes (la ligne de temps reste juste) ;
+ *   - tampon de 80 ms au départ ; il monte de 20 ms (jusqu'à 200 ms) à chaque paquet en retard ou silence par manque de données,
+ *     et redescend de 10 ms après 3 s sans incident ;
+ *   - un trou de numéros = silence (la ligne de temps reste juste) et `pertes` indique combien de trames manquent ;
  *   - un paquet en retard (déjà passé) est jeté ; un saut trop grand (plus de 20 trames) recale tout ;
- *   - si le retard accumulé dépasse le plafond (200 ms), on JETTE ce retard : on recale au tampon, plutôt que de grossir.
- * `arriver(seq, t)` renvoie { action: 'jouer', quand, recaler } ou { action: 'jeter', raison }. `recaler` = true : l'appelant
- * doit couper ce qui est déjà programmé (sinon le retard resterait audible).
+ *   - si le retard accumulé dépasse le plafond (tampon maximal + 50 ms), on JETTE ce retard : on recale au tampon, plutôt que de grossir.
+ * `arriver(seq, t, dureeS)` renvoie { action: 'jouer', quand, recaler, pertes } ou { action: 'jeter', raison }. `recaler` = true :
+ * l'appelant doit couper ce qui est déjà programmé. `pertes` = trames manquantes juste avant ce paquet (0 si recalé).
  */
 export class TamponGigue {
-  constructor({ tamponS = 0.12, plafondS = 0.2, dureeTrameS = TRAME_MS / 1000, ecartMax = 20 } = {}) {
+  constructor({
+    tamponS = TAMPON_MIN_S, tamponMinS = TAMPON_MIN_S, tamponMaxS = TAMPON_MAX_S, plafondS = TAMPON_MAX_S + 0.05,
+    dureeTrameS = TRAME_MS / 1000, ecartMax = 20, adaptatif = true, calmeS = 3,
+  } = {}) {
     this.tamponS = tamponS;
+    this.tamponMinS = tamponMinS;
+    this.tamponMaxS = tamponMaxS;
     this.plafondS = plafondS;
     this.dureeTrameS = dureeTrameS;
     this.ecartMax = ecartMax;
+    this.adaptatif = adaptatif;
+    this.calmeS = calmeS;
+    this._calme = null; // instant depuis lequel la liaison est sans incident
     this.attendu = null;
     this.prochain = null;
     this.stats = { recues: 0, pertes: 0, retards: 0, recalages: 0, rattrapages: 0, sousTirages: 0 };
   }
 
-  _demarrer(seq, t, quand = t + this.tamponS) {
-    this.attendu = avanceSeq(seq);
-    this.prochain = quand + this.dureeTrameS;
-    return { action: 'jouer', quand, recaler: true };
+  _plus(t) {
+    if (!this.adaptatif) return;
+    this.tamponS = Math.min(this.tamponMaxS, this.tamponS + PAS_HAUSSE_S);
+    this._calme = t;
   }
 
-  arriver(seq, t) {
+  _moins(t) {
+    if (!this.adaptatif) return;
+    if (this._calme === null) { this._calme = t; return; }
+    if (t - this._calme >= this.calmeS && this.tamponS > this.tamponMinS) {
+      this.tamponS = Math.max(this.tamponMinS, this.tamponS - PAS_BAISSE_S);
+      this._calme = t;
+    }
+  }
+
+  _demarrer(seq, t, dureeS) {
+    const quand = t + this.tamponS;
+    this.attendu = avanceSeq(seq);
+    this.prochain = quand + dureeS;
+    this.dureeTrameS = dureeS;
+    return { action: 'jouer', quand, recaler: true, pertes: 0 };
+  }
+
+  arriver(seq, t, dureeS = this.dureeTrameS) {
     this.stats.recues++;
-    if (this.attendu === null || this.prochain === null) return this._demarrer(seq, t);
+    if (this.attendu === null || this.prochain === null) return this._demarrer(seq, t, dureeS);
     const ecart = ecartSeq(this.attendu, seq);
-    if (ecart >= SEQ_MOD / 2) { this.stats.retards++; return { action: 'jeter', raison: 'retard' }; }
-    if (ecart > this.ecartMax) { this.stats.recalages++; return this._demarrer(seq, t); }
+    if (ecart >= SEQ_MOD / 2) { this.stats.retards++; this._plus(t); return { action: 'jeter', raison: 'retard' }; }
+    if (ecart > this.ecartMax) { this.stats.recalages++; return this._demarrer(seq, t, dureeS); }
     this.stats.pertes += ecart;
     this.prochain += ecart * this.dureeTrameS; // silence pour les trames manquantes
     let recaler = false;
-    if (this.prochain < t) { // la file s'est vidée : on rebâtit le tampon
+    if (this.prochain < t) { // la file s'est vidée : on rebâtit le tampon, plus haut
       this.stats.sousTirages++;
+      this._plus(t);
       this.prochain = t + this.tamponS;
       recaler = true;
     } else if (this.prochain - t > this.plafondS) { // retard accumulé : on le jette
       this.stats.rattrapages++;
+      this._plus(t);
       this.prochain = t + this.tamponS;
       recaler = true;
+    } else {
+      this._moins(t);
     }
     const quand = this.prochain;
-    this.prochain += this.dureeTrameS;
+    this.prochain += dureeS;
+    this.dureeTrameS = dureeS;
     this.attendu = avanceSeq(seq);
-    return { action: 'jouer', quand, recaler };
+    return { action: 'jouer', quand, recaler, pertes: recaler ? 0 : ecart };
   }
 
-  /** Remise à zéro (fin de voie, nouvelle session). */
+  /** Remise à zéro (fin de voie, fin de parole, nouvelle session). */
   vider() { this.attendu = null; this.prochain = null; }
+
+  statistiques() {
+    return { ...this.stats, tamponMs: Math.round(this.tamponS * 1000) };
+  }
 }
 
 // ============================================================================
@@ -292,7 +470,45 @@ export class PriseDeParole {
 }
 
 // ============================================================================
-// 6. Adaptateurs navigateur (rien n'est fait à l'import)
+// 6. Mesure de qualité : débit, pertes, résumé lisible (pur)
+// ============================================================================
+
+export const NOM_RELAIS = ['HiveMQ', 'EMQX', 'Mosquitto', 'VPS3 (serveur AstroQuest)'];
+
+/** Pourcentage de paquets perdus (pertes / (reçus + pertes)), arrondi. */
+export function pourcentPertes(pertes, recus) {
+  const total = (pertes || 0) + (recus || 0);
+  return total ? Math.round((100 * (pertes || 0)) / total) : 0;
+}
+
+/** Débit en kbit/s entre deux compteurs d'octets, sur `dureeS` secondes. */
+export function debitKbps(octetsAvant, octetsApres, dureeS) {
+  return dureeS > 0 ? Math.round((Math.max(0, octetsApres - octetsAvant) * 8) / dureeS / 1000) : 0;
+}
+
+/**
+ * Lignes lisibles pour le panneau du PC. `emis` : ce que le PC envoie ({ codec, trameMs, kbps, relais }) ; `recu` : ce que le PC
+ * reçoit du téléphone ({ codec, recus, pertes, retards, tamponMs }) ; `tel` : ce que le téléphone rapporte de sa propre réception.
+ */
+export function resumeQualite({ emis, recu, tel } = {}) {
+  const lignes = [];
+  if (emis) {
+    lignes.push(`Émis : ${NOM_CODEC[emis.codec] ?? '?'}, paquets de ${emis.trameMs} ms (${Math.round(1000 / emis.trameMs)} msg/s), `
+      + `${emis.kbps} kbit/s, relais ${NOM_RELAIS[emis.relais] ?? '?'}`);
+  }
+  if (tel) {
+    lignes.push(`Reçu par le téléphone : ${tel.recus} paquets, ${tel.pertes} perdus (${pourcentPertes(tel.pertes, tel.recus)} %), `
+      + `${tel.retards} en retard, tampon ${tel.tamponMs} ms, codec ${NOM_CODEC[tel.codec] ?? '—'}`);
+  }
+  if (recu) {
+    lignes.push(`Reçu du téléphone : ${recu.recus} paquets, ${recu.pertes} perdus (${pourcentPertes(recu.pertes, recu.recus)} %), `
+      + `${recu.retards} en retard, tampon ${recu.tamponMs} ms, codec ${NOM_CODEC[recu.codec] ?? '—'}`);
+  }
+  return lignes;
+}
+
+// ============================================================================
+// 7. Adaptateurs navigateur (rien n'est fait à l'import)
 // ============================================================================
 
 /** Contexte audio partagé (voix et sons). Créé ou repris dans un geste de l'utilisateur (autoplay). */
@@ -325,22 +541,49 @@ export class SortieAudio {
 export async function opusDisponible() {
   if (typeof AudioEncoder === 'undefined' || typeof AudioDecoder === 'undefined' || typeof AudioData === 'undefined') return false;
   try {
-    const e = await AudioEncoder.isConfigSupported({ codec: 'opus', sampleRate: FREQ_OPUS, numberOfChannels: 1, bitrate: 24000 });
+    const e = await AudioEncoder.isConfigSupported(CONFIG_OPUS_BASE);
     const d = await AudioDecoder.isConfigSupported({ codec: 'opus', sampleRate: FREQ_OPUS, numberOfChannels: 1 });
     return !!(e.supported && d.supported);
   } catch { return false; }
 }
 
+/** Configuration d'encodeur : la configuration voix si le navigateur l'accepte, sinon la configuration de base. */
+export async function choisirConfigOpus() {
+  try {
+    const r = await AudioEncoder.isConfigSupported(CONFIG_OPUS_VOIX);
+    if (r.supported) return CONFIG_OPUS_VOIX;
+  } catch { /* options refusées : repli */ }
+  return CONFIG_OPUS_BASE;
+}
+
+/** Contraintes du micro : traitement du signal du navigateur, mono, 48 kHz (souhaités). */
+export function contraintesMicro(complet = true) {
+  const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  return complet ? { ...base, channelCount: { ideal: 1 }, sampleRate: { ideal: FREQ_OPUS } } : base;
+}
+
+async function obtenirMicro() {
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: contraintesMicro(true) });
+  } catch (e) {
+    if (e?.name !== 'OverconstrainedError') throw e;
+    return navigator.mediaDevices.getUserMedia({ audio: contraintesMicro(false) });
+  }
+}
+
 /**
  * Émission d'un micro (PC pour « Parler », téléphone pour son micro). `envoyer(octets)` reçoit chaque paquet ; `estEnvoiPermis()`
- * dit si l'on doit envoyer (semi-duplex, liaison, écoute demandée). Les trames vont par 60 ms ; Opus regroupe 3 trames de 20 ms.
+ * dit si l'on doit envoyer (semi-duplex, liaison, écoute demandée). `codec` : Opus, PCM16 (défaut sans Opus) ou µ-law ;
+ * `trameMs` : durée d'un paquet (60 ou 100 ms selon le relais). Filtre passe-haut 80 Hz avant l'encodeur ; passe-bas 7 kHz
+ * avant le passage à 16 kHz. À l'arrêt, un paquet FIN signale la fin de parole.
  */
 export class EmissionMicro extends EventTarget {
-  constructor({ envoyer, estEnvoiPermis = () => true, opus = false, semiDuplex = null }) {
+  constructor({ envoyer, estEnvoiPermis = () => true, opus = false, codec = null, trameMs = TRAME_MS, semiDuplex = null }) {
     super();
     this.envoyer = envoyer;
     this.estEnvoiPermis = estEnvoiPermis;
-    this.opus = opus;
+    this.codec = codec ?? (opus ? CODEC.OPUS48 : CODEC.PCM16);
+    this.trameMs = trameMs;
     this.semiDuplex = semiDuplex;
     this.flux = null;
     this.ctx = null;
@@ -350,30 +593,34 @@ export class EmissionMicro extends EventTarget {
     this.enCours = false;
     this._decoupeur = null;
     this._groupe = [];
+    this._hp = null;
+    this._antiRepli = null;
     this._ts = 0; // horodatage croissant (µs) de l'encodeur Opus
     this.envoyes = 0;
+    this.octets = 0;
   }
 
-  /** Ouvre le micro. Les contraintes de traitement du signal sont celles du navigateur (écho, bruit). */
+  /** Ouvre le micro et branche le traitement. */
   async demarrer(sortie) {
     if (this.enCours) return true;
     if (!globalThis.navigator?.mediaDevices?.getUserMedia) throw new Error('micro indisponible dans ce navigateur');
-    const flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const flux = await obtenirMicro();
     this.flux = flux;
     const ctx = sortie ? sortie.assurer() : new AudioContext();
     if (!ctx) { this._liberer(); throw new Error('audio indisponible'); }
     this.ctx = ctx;
     const source = ctx.createMediaStreamSource(flux);
-    const taille = 2048;
-    this.noeud = ctx.createScriptProcessor(taille, 1, 1);
+    const opus = this.codec === CODEC.OPUS48;
+    const fIn = ctx.sampleRate;
+    const fOut = opus ? FREQ_OPUS : FREQ_PCM;
+    this._hp = new FiltreBiquad('highpass', FREQ_PASSE_HAUT, fIn);
+    this._antiRepli = opus ? null : new FiltreBiquad('lowpass', FREQ_ANTI_REPLI, fIn);
+    this._decoupeur = new Decoupeur(Math.round((opus ? TRAME_OPUS_MS : this.trameMs) * fIn / 1000));
+    if (opus) this._ouvrirEncodeur(await choisirConfigOpus());
+    this.noeud = ctx.createScriptProcessor(1024, 1, 1);
+    this.noeud.onaudioprocess = (ev) => this._bloc(ev.inputBuffer.getChannelData(0), fIn, fOut);
     const silence = ctx.createGain();
     silence.gain.value = 0;
-    const fIn = ctx.sampleRate;
-    const fOut = this.opus ? FREQ_OPUS : FREQ_ULAW;
-    const trameS = Math.round((this.opus ? 20 : TRAME_MS) * fIn / 1000); // Opus : trames de 20 ms ; µ-law : paquets de 60 ms
-    this._decoupeur = new Decoupeur(trameS);
-    if (this.opus) this._ouvrirEncodeur();
-    this.noeud.onaudioprocess = (ev) => this._bloc(ev.inputBuffer.getChannelData(0), fIn, fOut);
     source.connect(this.noeud);
     this.noeud.connect(silence);
     silence.connect(ctx.destination);
@@ -381,13 +628,13 @@ export class EmissionMicro extends EventTarget {
     return true;
   }
 
-  _ouvrirEncodeur() {
+  _ouvrirEncodeur(config) {
     this.encodeur = new AudioEncoder({
       output: (chunk) => {
         const o = new Uint8Array(chunk.byteLength);
         chunk.copyTo(o);
         this._groupe.push(o);
-        if (this._groupe.length === 3) {
+        if (this._groupe.length === this.trameMs / TRAME_OPUS_MS) {
           const charge = encoderTramesOpus(this._groupe);
           this._groupe = [];
           this._emettre(CODEC.OPUS48, charge);
@@ -395,7 +642,7 @@ export class EmissionMicro extends EventTarget {
       },
       error: () => this.arreter(),
     });
-    this.encodeur.configure({ codec: 'opus', sampleRate: FREQ_OPUS, numberOfChannels: 1, bitrate: 24000 });
+    this.encodeur.configure(config);
   }
 
   _bloc(entree, fIn, fOut) {
@@ -403,29 +650,34 @@ export class EmissionMicro extends EventTarget {
     const ecoute = this.estEnvoiPermis() && !this.semiDuplex?.enLecture(t);
     this.dispatchEvent(new CustomEvent('niveau', { detail: niveauRms(entree) }));
     if (!ecoute) { this._decoupeur.reste = new Float32Array(0); this._groupe = []; return; }
-    const copie = Float32Array.from(entree);
+    let copie = this._hp.traiter(entree);
+    if (this._antiRepli) copie = this._antiRepli.traiter(copie);
+    const opus = this.codec === CODEC.OPUS48;
     for (const trame of this._decoupeur.pousser(copie)) {
       const r = reechantillonner(trame, fIn, fOut);
-      if (this.opus) {
+      if (opus) {
         const data = new AudioData({ format: 'f32', sampleRate: FREQ_OPUS, numberOfFrames: r.length, numberOfChannels: 1, timestamp: this._ts, data: r });
         this._ts += 20000;
         this.encodeur.encode(data);
         data.close();
       } else {
-        this._emettre(CODEC.ULAW16, encoderUlaw(r));
+        this._emettre(this.codec, this.codec === CODEC.ULAW16 ? encoderUlaw(r) : encoderPcm16(r));
       }
     }
   }
 
   _emettre(codec, charge) {
-    const paquet = encoderPaquetAudio(codec, this.seq, charge);
+    const paquet = encoderPaquetAudio(codec, this.seq, charge, this.trameMs);
     this.seq = avanceSeq(this.seq);
     this.envoyes++;
+    this.octets += paquet.length;
     this.envoyer(paquet);
   }
 
+  /** Arrêt : un paquet FIN part avant la coupure (le téléphone fond la fin de la parole), puis le micro se coupe. */
   arreter() {
     if (!this.enCours && !this.flux) return;
+    if (this.enCours && this.envoyes > 0) this._emettre(CODEC.FIN, new Uint8Array(0));
     this.enCours = false;
     if (this.noeud) this.noeud.onaudioprocess = null;
     try { this.noeud?.disconnect(); } catch { /* déjà coupé */ }
@@ -435,24 +687,35 @@ export class EmissionMicro extends EventTarget {
     this.dispatchEvent(new CustomEvent('niveau', { detail: 0 }));
   }
 
+  statistiques() {
+    return { codec: this.codec, trameMs: this.trameMs, paquets: this.envoyes, octets: this.octets };
+  }
+
   _liberer() {
     this.flux?.getTracks().forEach((p) => p.stop()); // on coupe les pistes : le navigateur éteint le micro (pas un simple mute)
     this.flux = null;
   }
 }
 
-/** Réception d'une voix : décode (µ-law ou Opus), programme chaque trame sur la ligne de temps du tampon anti-gigue. */
+/**
+ * Réception d'une voix : décode (µ-law, PCM ou Opus), programme chaque trame sur la ligne de temps du tampon anti-gigue.
+ * Un trou est comblé par la dissimulation ; chaque début de parole a un fondu d'entrée, chaque fin (paquet FIN) un fondu de sortie.
+ */
 export class LectureVoix extends EventTarget {
-  constructor({ sortie, opus = false, dureeTrameS = TRAME_MS / 1000, semiDuplex = null }) {
+  constructor({ sortie, opus = false, dureeTrameS = TRAME_MS / 1000, semiDuplex = null, adaptatif = true }) {
     super();
     this.sortie = sortie;
     this.opus = opus;
-    this.gigue = new TamponGigue({ dureeTrameS });
+    this.gigue = new TamponGigue({ dureeTrameS, adaptatif });
     this.semiDuplex = semiDuplex;
     this.sources = [];
     this.decodeur = null;
-    this._fileOpus = []; // instants de lecture des trames Opus, dans l'ordre de sortie du décodeur
+    this._fileOpus = []; // { quand, entree } : instants de lecture des trames Opus, dans l'ordre de sortie du décodeur
     this._tsDecodage = 0; // horodatage croissant (µs) exigé par le décodeur
+    this._dernier = null; // { pcm, freq } : dernier morceau joué, pour la dissimulation
+    this._finPrevue = -Infinity; // fin du dernier morceau programmé
+    this._dernierGain = null; // gain du dernier morceau programmé (pour le fondu de sortie)
+    this.codecRecu = null;
     this.dureeTrameS = dureeTrameS;
   }
 
@@ -464,8 +727,8 @@ export class LectureVoix extends EventTarget {
           const pcm = new Float32Array(n);
           data.copyTo(pcm, { planeIndex: 0, format: 'f32-planar' });
           data.close();
-          const quand = this._fileOpus.shift() ?? this.sortie.ctx.currentTime;
-          this._planifier(limiteur(pcm), FREQ_OPUS, quand);
+          const cible = this._fileOpus.shift() ?? { quand: this.sortie.ctx.currentTime, entree: false };
+          this._planifier(limiteurDoux(pcm), FREQ_OPUS, cible.quand, { entree: cible.entree, memoriser: true });
         },
         error: () => this.arreter(),
       });
@@ -479,18 +742,30 @@ export class LectureVoix extends EventTarget {
     const p = decoderPaquetAudio(octets);
     const ctx = this.sortie.ctx;
     if (!p || !ctx) return;
+    if (p.codec === CODEC.FIN) { this._fin(); return; }
     if (p.codec === CODEC.OPUS48 && !this.decodeur) return; // ce téléphone ne sait pas le décoder : jeté
-    const plan = this.gigue.arriver(p.seq, ctx.currentTime);
+    const dureeS = p.trameMs / 1000;
+    const plan = this.gigue.arriver(p.seq, ctx.currentTime, dureeS);
     if (plan.action !== 'jouer') return;
     if (plan.recaler) this.annuler();
+    this.codecRecu = p.codec;
+    if (plan.pertes > 0 && this._dernier) {
+      const trous = Math.min(plan.pertes, TROUS_MAX);
+      this._dissimuler(trous, plan.quand - trous * dureeS, dureeS);
+    }
+    const entree = plan.recaler;
     if (p.codec === CODEC.ULAW16) {
-      this._planifier(limiteur(decoderUlaw(p.charge), 0.8), FREQ_ULAW, plan.quand);
+      this._planifier(limiteurDoux(decoderUlaw(p.charge)), FREQ_ULAW, plan.quand, { entree, memoriser: true });
+      return;
+    }
+    if (p.codec === CODEC.PCM16) {
+      this._planifier(limiteurDoux(decoderPcm16(p.charge)), FREQ_PCM, plan.quand, { entree, memoriser: true });
       return;
     }
     const trames = decoderTramesOpus(p.charge);
     if (!trames) return;
     trames.forEach((trame, k) => {
-      this._fileOpus.push(plan.quand + k * 0.02);
+      this._fileOpus.push({ quand: plan.quand + k * 0.02, entree: entree && k === 0 });
       try {
         this.decodeur.decode(new EncodedAudioChunk({ type: 'key', timestamp: this._tsDecodage, data: trame }));
         this._tsDecodage += 20000;
@@ -498,7 +773,26 @@ export class LectureVoix extends EventTarget {
     });
   }
 
-  _planifier(pcm, freq, quand) {
+  /** Fin de parole : fondu de sortie sur le dernier morceau programmé, et la prochaine parole repart d'un tampon neuf. */
+  _fin() {
+    const ctx = this.sortie.ctx;
+    if (ctx && this._dernierGain && this._finPrevue > ctx.currentTime) {
+      const [a, b] = pointsFonduSortie(this._finPrevue);
+      this._dernierGain.gain.setValueAtTime(a.v, Math.max(a.t, ctx.currentTime));
+      this._dernierGain.gain.linearRampToValueAtTime(b.v, b.t);
+    }
+    this._dernierGain = null;
+    this._fileOpus = [];
+    this.gigue.vider();
+  }
+
+  _dissimuler(trous, debut, dureeS) {
+    const { pcm, freq } = this._dernier;
+    const echParTrame = Math.round(dureeS * freq);
+    this._planifier(dissimuler(pcm, trous, echParTrame), freq, debut, {});
+  }
+
+  _planifier(pcm, freq, quand, { entree = false, memoriser = false } = {}) {
     const ctx = this.sortie.ctx;
     if (!ctx) return;
     const echantillons = reechantillonner(pcm, freq, ctx.sampleRate);
@@ -506,11 +800,21 @@ export class LectureVoix extends EventTarget {
     tampon.copyToChannel(echantillons, 0);
     const src = ctx.createBufferSource();
     src.buffer = tampon;
-    src.connect(this.sortie.gain);
+    const gain = ctx.createGain();
+    src.connect(gain);
+    gain.connect(this.sortie.gain);
     const debut = Math.max(quand, ctx.currentTime);
+    if (entree) {
+      const [a, b] = pointsFonduEntree(debut);
+      gain.gain.setValueAtTime(a.v, a.t);
+      gain.gain.linearRampToValueAtTime(b.v, b.t);
+    }
     src.start(debut);
     src.onended = () => { this.sources = this.sources.filter((s) => s !== src); };
     this.sources.push(src);
+    this._finPrevue = debut + tampon.duration;
+    this._dernierGain = gain;
+    if (memoriser) this._dernier = { pcm, freq };
     this.semiDuplex?.marquer(ctx.currentTime, tampon.duration);
     this.dispatchEvent(new CustomEvent('niveau', { detail: niveauRms(pcm) }));
   }
@@ -520,6 +824,8 @@ export class LectureVoix extends EventTarget {
     for (const s of this.sources) { try { s.stop(); } catch { /* déjà arrêté */ } }
     this.sources = [];
     this._fileOpus = [];
+    this._finPrevue = -Infinity;
+    this._dernierGain = null;
     this.gigue.vider();
   }
 
@@ -528,12 +834,19 @@ export class LectureVoix extends EventTarget {
     try { this.decodeur?.close(); } catch { /* déjà fermé */ }
     this.decodeur = null;
   }
+
+  /** Mesure de réception (pour le panneau, et renvoyée au PC par le téléphone). */
+  statistiques() {
+    const s = this.gigue.statistiques();
+    return { codec: this.codecRecu, recus: s.recues, pertes: s.pertes, retards: s.retards, tamponMs: s.tamponMs };
+  }
 }
 
 /**
  * Côté PC : « Parler » (le micro du PC, appui maintenu, joué par le téléphone) et « Écouter le rover » (le micro du téléphone,
- * joué ici). `transport` fournit : demanderAudio(on), ecouter(on), envoyerVoix(octets), et émet « voix » (paquets reçus) et
- * « audioetat » (état du téléphone). Événements émis : « etat » ({ parle, ecoute, distant, raison }), « niveau » ({ source, valeur }).
+ * joué ici). `transport` fournit : demanderAudio(on), ecouter(on), envoyerVoix(octets), relaisAudio(), et émet « voix »
+ * (paquets reçus), « audioetat » (état du téléphone) et « voixstat » (mesure de réception du téléphone).
+ * Événements émis : « etat » ({ parle, ecoute, distant, raison }), « niveau » ({ source, valeur }), « qualite » (lignes du panneau).
  * Semi-duplex : pendant l'appui sur « Parler », la voix du rover n'est pas jouée (pas de larsen sur le PC).
  */
 export class ControleurMicroPc extends EventTarget {
@@ -546,15 +859,40 @@ export class ControleurMicroPc extends EventTarget {
     this.emission = null;
     this.voix = null;
     this.ecouteVoulue = false;
-    this.distant = { hautParleur: false, micro: false, opus: false };
+    this.distant = { hautParleur: false, micro: false, opus: false, pcm: false };
     this.opusLocal = false;
+    this.statsTel = null; // mesure de réception rapportée par le téléphone (ce qu'il entend de notre voix)
+    this._etatConnu = false; // le téléphone a-t-il déjà annoncé ce qu'il décode ?
+    this._attentesEtat = [];
+    this._octetsAvant = 0;
     this._opusPret = opusDisponible().then((v) => { this.opusLocal = v; });
     transport.addEventListener('voix', (ev) => { if (this.ecouteVoulue && this.prise.etat !== 'parle') this.voix?.recevoir(ev.detail); });
-    transport.addEventListener('audioetat', (ev) => { this.distant = ev.detail; this._evt(); });
+    transport.addEventListener('audioetat', (ev) => {
+      this.distant = { ...this.distant, ...ev.detail };
+      this._etatConnu = true;
+      for (const f of this._attentesEtat.splice(0)) f();
+      this._evt();
+    });
+    transport.addEventListener('voixstat', (ev) => { this.statsTel = ev.detail; });
+    this._minuterie = setInterval(() => this._publierQualite(), 1000);
+    this._minuterie?.unref?.();
   }
 
   _evt(raison = '') {
     this.dispatchEvent(new CustomEvent('etat', { detail: { parle: this.prise.etat === 'parle', ecoute: this.ecouteVoulue, distant: this.distant, raison } }));
+  }
+
+  relaisAudio() { return this.t.relaisAudio?.() ?? 0; }
+
+  /** Attend ce que le téléphone décode (au plus `ms`). Une seule fois : ensuite son état est connu. */
+  attendreEtatTel(ms = 1500) {
+    if (this._etatConnu) return Promise.resolve(true);
+    return new Promise((ok) => {
+      let h = null;
+      const fin = () => { clearTimeout(h); ok(true); };
+      this._attentesEtat.push(fin);
+      h = setTimeout(() => { this._attentesEtat = this._attentesEtat.filter((f) => f !== fin); ok(false); }, ms);
+    });
   }
 
   /** Appui sur « Parler » : le micro du PC s'ouvre ici, et seulement tant que le bouton est enfoncé. */
@@ -564,11 +902,13 @@ export class ControleurMicroPc extends EventTarget {
     this.t.demanderAudio(true);
     this.sortie.assurer();
     await this._opusPret;
+    await this.attendreEtatTel(); // le téléphone dit ce qu'il décode : le codec ne se choisit pas à l'aveugle
     if (this.prise.etat !== 'parle') return false; // relâché pendant l'attente : le micro ne s'ouvre pas
     const emission = new EmissionMicro({
       envoyer: (p) => this.t.envoyerVoix(p),
       estEnvoiPermis: () => this.prise.etat === 'parle',
-      opus: this.opusLocal && this.distant.opus,
+      codec: choisirCodec({ opus: this.opusLocal && this.distant.opus, pcm: this.distant.pcm }),
+      trameMs: trameMsPourRelais(this.relaisAudio()),
     });
     emission.addEventListener('niveau', (ev) => this.dispatchEvent(new CustomEvent('niveau', { detail: { source: 'parole', valeur: niveauAffiche(ev.detail) } })));
     this.emission = emission;
@@ -584,7 +924,7 @@ export class ControleurMicroPc extends EventTarget {
     }
   }
 
-  /** Relâchement de « Parler » : le micro du PC se coupe aussitôt (pistes arrêtées). */
+  /** Relâchement de « Parler » : le micro du PC se coupe aussitôt (pistes arrêtées), après le paquet de fin. */
   relacher(raison = 'relache') {
     this.emission?.arreter();
     this.emission = null;
@@ -611,6 +951,21 @@ export class ControleurMicroPc extends EventTarget {
     }
     this.t.ecouter(this.ecouteVoulue);
     this._evt();
+  }
+
+  /** Lignes du panneau de qualité, une fois par seconde (débit calculé sur la seconde écoulée). */
+  _publierQualite() {
+    const e = this.emission?.statistiques();
+    const kbps = this.emission ? debitKbps(this._octetsAvant, this.emission.octets, 1) : 0;
+    this._octetsAvant = this.emission ? this.emission.octets : 0;
+    const r = this.voix?.statistiques();
+    if (!e && !r && !this.statsTel) return;
+    const lignes = resumeQualite({
+      emis: e && { codec: e.codec, trameMs: e.trameMs, kbps, relais: this.relaisAudio() },
+      recu: r && { ...r, codec: r.codec },
+      tel: this.statsTel,
+    });
+    this.dispatchEvent(new CustomEvent('qualite', { detail: lignes }));
   }
 
   /** Coupure immédiate (liaison perdue, arrêt d'urgence, blur, écran caché) : envoi, écoute et lecture s'arrêtent. */

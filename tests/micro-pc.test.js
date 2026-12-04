@@ -129,7 +129,7 @@ test('découpe : des blocs de 2048 donnent des trames de 960 ; le reste attend l
 });
 
 test('tampon : premier paquet joué après 120 ms, puis une trame toutes les 60 ms', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   const p1 = g.arriver(0, 10);
   assert.equal(p1.action, 'jouer');
   assert.ok(Math.abs(p1.quand - 10.12) < 1e-9);
@@ -140,7 +140,7 @@ test('tampon : premier paquet joué après 120 ms, puis une trame toutes les 60 
 });
 
 test('tampon : un trou de deux numéros laisse deux trames de silence sur la ligne de temps', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   g.arriver(0, 0); // quand 0,12 ; fin 0,18
   g.arriver(1, 0.06); // quand 0,18 ; fin 0,24
   const p = g.arriver(4, 0.2); // 2 et 3 manquent : deux trames de silence (0,12 s), quand = 0,36
@@ -150,7 +150,7 @@ test('tampon : un trou de deux numéros laisse deux trames de silence sur la lig
 });
 
 test('tampon : un paquet en retard (déjà passé) est jeté', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   g.arriver(10, 0);
   g.arriver(11, 0.06);
   const r = g.arriver(5, 0.07);
@@ -159,7 +159,7 @@ test('tampon : un paquet en retard (déjà passé) est jeté', () => {
 });
 
 test('tampon : un silence trop long vide la file, on rebâtit le tampon (recaler = true)', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   g.arriver(0, 0);
   g.arriver(1, 0.06);
   const p = g.arriver(2, 5); // 5 s plus tard : la file est vide
@@ -169,7 +169,7 @@ test('tampon : un silence trop long vide la file, on rebâtit le tampon (recaler
 });
 
 test('tampon : un retard accumulé (rafale) au-delà de 200 ms est jeté : on recale au tampon', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   let dernier = null;
   for (let i = 0; i < 6; i++) dernier = g.arriver(i, 0); // six paquets reçus d'un coup
   assert.ok(g.stats.rattrapages >= 1, 'un rattrapage doit avoir eu lieu');
@@ -177,7 +177,7 @@ test('tampon : un retard accumulé (rafale) au-delà de 200 ms est jeté : on re
 });
 
 test('tampon : un saut de numéros trop grand recale tout, sans silence énorme', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   g.arriver(0, 0);
   const r = g.arriver(500, 0.06);
   assert.equal(r.recaler, true);
@@ -185,7 +185,7 @@ test('tampon : un saut de numéros trop grand recale tout, sans silence énorme'
 });
 
 test('tampon : la séquence passe le débordement à 65535 sans perte ni retard', () => {
-  const g = new TamponGigue();
+  const g = new TamponGigue({ tamponS: 0.12, adaptatif: false });
   g.arriver(65534, 0);
   g.arriver(65535, 0.06);
   const r = g.arriver(0, 0.12);
@@ -256,9 +256,9 @@ test('voie audio : ouvrir (relais), fermer, écouter on/off', () => {
 test('état du téléphone : bits haut-parleur, micro en envoi, Opus', () => {
   assert.equal(T_AUDIO_ETAT, 0xf7);
   const e = decoderAudioEtat(encoderAudioEtat(true, false, true));
-  assert.deepEqual(e, { hautParleur: true, micro: false, opus: true });
+  assert.deepEqual(e, { hautParleur: true, micro: false, opus: true, pcm: false });
   assert.equal(AUDIO_BIT.MICRO, 2);
-  assert.deepEqual(decoderAudioEtat(encoderAudioEtat(false, true, false)), { hautParleur: false, micro: true, opus: false });
+  assert.deepEqual(decoderAudioEtat(encoderAudioEtat(false, true, false)), { hautParleur: false, micro: true, opus: false, pcm: false });
 });
 
 test('les nouvelles trames ne sont jamais autorisées vers le rover', () => {

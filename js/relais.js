@@ -5,11 +5,11 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille, T_SON, T_AUDIO, decoderSon, decoderAudio, encoderAudioEtat, T_ECRAN, decoderEcran } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille, T_SON, T_AUDIO, decoderSon, decoderAudio, encoderAudioEtat, T_ECRAN, decoderEcran, encoderVoixStat } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
-import { SortieAudio, EmissionMicro, LectureVoix, SemiDuplex, opusDisponible } from './micro-pc.js';
+import { SortieAudio, EmissionMicro, LectureVoix, SemiDuplex, opusDisponible, CODEC } from './micro-pc.js';
 import { LecteurSonsTel } from './sons-rover.js';
 
 const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie (la liaison ne suit pas)
@@ -251,7 +251,7 @@ export class Relais extends EventTarget {
       this.micro = new EmissionMicro({
         envoyer: (p) => this.sessionAudio?.envoyer(p),
         estEnvoiPermis: () => this.ecoute && !!this.sessionAudio?.ouvert,
-        opus: this.opusOk,
+        codec: this.opusOk ? CODEC.OPUS48 : CODEC.PCM16, // PCM 16 bits 16 kHz plutôt que µ-law 8 bits
         semiDuplex: this.semi,
       });
     }
@@ -282,6 +282,7 @@ export class Relais extends EventTarget {
     this.voix = null;
     this.sessionAudio?.fermer();
     this.sessionAudio = null;
+    this._arreterStatsVoix();
     if (avant) { this._signaler(`Son coupé : ${raison}.`); this._etatAudio(); }
   }
 
@@ -298,11 +299,21 @@ export class Relais extends EventTarget {
     session.addEventListener('ouvert', () => this._etatAudio());
     session.addEventListener('ferme', () => this._etatAudio());
     session.demarrer(this.code).catch(() => {});
+    this._demarrerStatsVoix();
     this._etatAudio();
   }
 
+  /** Pendant la voix du PC, le téléphone renvoie au PC, chaque seconde, ce qu'il reçoit (pertes, retards, tampon). */
+  _demarrerStatsVoix() {
+    clearInterval(this._statsVoix);
+    this._statsVoix = setInterval(() => { if (this.voix) this.session.envoyer(encoderVoixStat(this.voix.statistiques())); }, 1000);
+  }
+
+  _arreterStatsVoix() { clearInterval(this._statsVoix); this._statsVoix = null; }
+
   _fermerAudio() {
     this.ecoute = false;
+    this._arreterStatsVoix();
     this.sessionAudio?.fermer();
     this.sessionAudio = null;
     this.voix?.arreter();
@@ -334,7 +345,7 @@ export class Relais extends EventTarget {
   /** Dit au PC ce qui est en service ici (haut-parleur, micro en envoi, décodage Opus). Ne concerne que la voix. */
   _etatAudio() {
     const envoi = !!(this.micOn && this.ecoute && this.sessionAudio?.ouvert && this.micro?.enCours);
-    this.session.envoyer(encoderAudioEtat(this.haut, envoi, this.opusOk));
+    this.session.envoyer(encoderAudioEtat(this.haut, envoi, this.opusOk, true)); // ce téléphone décode Opus et PCM
     this.dispatchEvent(new CustomEvent('audio', { detail: { haut: this.haut, micOn: this.micOn, envoi, ecoute: this.ecoute, opus: this.opusOk, sons: this.sons.sons.length } }));
   }
 

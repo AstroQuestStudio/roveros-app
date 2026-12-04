@@ -155,11 +155,11 @@ export class SessionMqtt extends EventTarget {
   }
 
   /**
-   * Le relais de la VOIX : même ordre, sans EMQX (indice 1 : son débit par client est trop bas pour des paquets audio de 60 ms).
-   * Renvoie l'indice ; 0 si aucun relais n'a encore livré de trames.
+   * Le relais de la VOIX : notre relais (VPS3, indice 3) d'abord, puis HiveMQ, puis Mosquitto ; jamais EMQX (indice 1 : il plafonne
+   * à ~10 messages/s par client, et la voix envoie 17 paquets/s sur 60 ms). Renvoie l'indice ; 0 si aucun relais n'a encore livré.
    */
   relaisPourAudio() {
-    for (const i of [0, 3, 2]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
+    for (const i of [3, 0, 2]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
     return 0;
   }
 

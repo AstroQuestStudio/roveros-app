@@ -1108,3 +1108,7 @@ body.jpo-public #console { display: none !important; }
 #ecran-micro[hidden] { display: none; }
 .rl-ecran { display: grid; gap: 8px; margin-top: 8px; }
 .rl-ecran .note { margin: 0; }
+
+/* ===== Mesure de la voix (panneau Qualité du PC, une ligne par sens) ===== */
+.voix-stats { white-space: pre-line; font-variant-numeric: tabular-nums; margin: 4px 0 0; }
+.voix-stats:empty { display: none; }

@@ -2572,6 +2572,7 @@ function microPcCree() {
   microPc = new ControleurMicroPc({ transport: S.transport, peutParler: voixPossible });
   microPc.addEventListener('niveau', (ev) => { $('#micro-niveau-barre').style.width = `${Math.round(ev.detail.valeur * 100)}%`; });
   microPc.addEventListener('etat', (ev) => surEtatVoix(ev.detail));
+  microPc.addEventListener('qualite', (ev) => { $('#voix-stats').textContent = ev.detail.join('\n'); });
   return microPc;
 }
 

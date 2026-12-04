@@ -6,7 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi, T_AUDIO_ETAT, decoderAudioEtat, encoderAudioOuvrir, encoderAudioFermer, encoderAudioEcoute, encoderSonJouer, encoderSonArreter, encoderSonVolume, encoderEcran } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi, T_AUDIO_ETAT, decoderAudioEtat, encoderAudioOuvrir, encoderAudioFermer, encoderAudioEcoute, encoderSonJouer, encoderSonArreter, encoderSonVolume, encoderEcran, T_VOIX_STAT, decoderVoixStat } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
 
@@ -172,6 +172,9 @@ export class TransportRelais extends Transport {
   /** Paquet de voix du PC vers le téléphone (false si la voie n'est pas ouverte). */
   envoyerVoix(octets) { return this.sessionAudio?.envoyer(octets) ?? false; }
 
+  /** Indice du relais qui porte la voix (VPS3 d'abord, puis HiveMQ, jamais EMQX). Sert au choix de la durée des paquets. */
+  relaisAudio() { return this.session.relaisPourAudio(); }
+
   /** Banque de sons : un ordre court (identifiant), ou arrêt, ou volume demandé. Rien ne passe par la voie audio. */
   envoyerSon(id, enPlus = false) { this.session.envoyer(encoderSonJouer(id, enPlus)); }
   arreterSons() { this.session.envoyer(encoderSonArreter()); }
@@ -204,6 +207,11 @@ export class TransportRelais extends Transport {
     if (trame[0] === T_AUDIO_ETAT) { // état du téléphone (haut-parleur, micro en envoi) : jamais transmis au rover
       const e = decoderAudioEtat(trame);
       if (e) this.dispatchEvent(new CustomEvent('audioetat', { detail: e }));
+      return;
+    }
+    if (trame[0] === T_VOIX_STAT) { // mesure de réception de notre voix, vue par le téléphone : jamais transmise au rover
+      const s = decoderVoixStat(trame);
+      if (s) this.dispatchEvent(new CustomEvent('voixstat', { detail: s }));
       return;
     }
     if (trame[0] === T_RELAIS) {
