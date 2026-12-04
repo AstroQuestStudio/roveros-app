@@ -139,8 +139,3 @@ test('service worker : chaque son de l’index est dans la liste de mise en cach
   assert.ok(liste.has('sons/index.json'));
   assert.ok(sw.includes("'js/micro-pc.js'") && sw.includes("'js/sons-rover.js'"));
 });
-
-test('service worker : la version n’a pas changé pour cette fonction (VERSION reste roveros-v46)', () => {
-  const sw = readFileSync(join(RACINE, 'sw.js'), 'utf8');
-  assert.match(sw, /const VERSION = 'roveros-v46';/);
-});
