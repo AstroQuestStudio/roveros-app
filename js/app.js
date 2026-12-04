@@ -28,7 +28,7 @@ import { MesureLatence, EssaiQualiteLiaison } from './latence.js';
 import { HudVideo } from './hud-video.js';
 import { normaliser180 } from './lissage.js';
 import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patrouille.js';
-import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, toucheEditable } from './micro-pc.js';
+import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, toucheEditable, lireSensibilite, ecrireSensibilite } from './micro-pc.js';
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
 import { EcranNoir, monterVoile, lireReglageAuto, ecrireReglageAuto, DELAI_REGLAGE_CAMERA_MS } from './ecran-noir.js';
@@ -2543,6 +2543,7 @@ window.roveros = { S, carte, pilote, reglages };
 const TOUCHE_PARLER = 'm';
 const stockageVoix = (() => { try { return globalThis.localStorage; } catch { return null; } })();
 let modeParole = lireModeParole(stockageVoix);
+let sensibiliteMicro = lireSensibilite(stockageVoix); // gain d'entrée du micro du PC (curseur #micro-sensibilite)
 let panneauSons = null;
 const sonsPc = new BanqueSonsPc();
 let phoneUiLiee = false;
@@ -2601,6 +2602,7 @@ function microPcCree() {
   if (microPc && microPc.t === S.transport) return microPc;
   microPc?.coupeTout('changement de liaison');
   microPc = new ControleurMicroPc({
+    sensibilite: sensibiliteMicro,
     transport: S.transport,
     peutParler: voixPossible,
     etatLiaison: () => ({ liaison: S.transport?.nom === 'relais' && S.transport.etat === 'connecte', urgence: S.urgence.actif }),
@@ -2678,6 +2680,14 @@ const caseBascule = $('#parole-bascule');
 if (caseBascule) {
   caseBascule.checked = modeParole === 'bascule';
   caseBascule.addEventListener('change', () => reglerModeParole(caseBascule.checked));
+}
+const curseurSensibilite = $('#micro-sensibilite');
+if (curseurSensibilite) {
+  curseurSensibilite.value = String(sensibiliteMicro);
+  curseurSensibilite.addEventListener('input', () => {
+    sensibiliteMicro = ecrireSensibilite(stockageVoix, curseurSensibilite.value);
+    microPc?.reglerSensibilite(sensibiliteMicro);
+  });
 }
 // Échap, capture : panneau ouvert sans son en cours, il se ferme. Avec un son en cours, la banque l'arrête (sons-rover.js) et le
 // panneau reste. L'arrêt d'urgence sur Échap (section « Touches de sécurité ») n'est pas touché : il reste déclenché d'office.

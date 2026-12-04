@@ -577,6 +577,144 @@ export function ecrireModeParole(stockage, mode) {
 }
 
 // ============================================================================
+// 6 bis. Sensibilité du micro du PC : gain d'entrée, niveleur, alerte de niveau trop bas (purs)
+// ============================================================================
+
+export const SENSIBILITE_DEFAUT = 3;
+export const SENSIBILITE_MIN = 1;
+export const SENSIBILITE_MAX = 8;
+export const CLE_SENSIBILITE = 'roveros.voix.sensibilite';
+
+/** Ramène une sensibilité à 1…8. Vide, absente ou non numérique : défaut (3). */
+function bornerSensibilite(v) {
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return SENSIBILITE_DEFAUT;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return SENSIBILITE_DEFAUT;
+  return Math.max(SENSIBILITE_MIN, Math.min(SENSIBILITE_MAX, n));
+}
+
+/** Sensibilité mémorisée, bornée. Tolérant au stockage (try/catch) : rien de stocké ou erreur → défaut. */
+export function lireSensibilite(stockage) {
+  try { return bornerSensibilite(stockage?.getItem(CLE_SENSIBILITE)); } catch { return SENSIBILITE_DEFAUT; }
+}
+
+/** Mémorise la sensibilité bornée et renvoie la valeur effective (même si le stockage refuse). */
+export function ecrireSensibilite(stockage, v) {
+  const effective = bornerSensibilite(v);
+  try { stockage?.setItem(CLE_SENSIBILITE, String(effective)); } catch { /* stockage refusé : la valeur reste celle de la session */ }
+  return effective;
+}
+
+/** Gain d'entrée linéaire : la sensibilité est le gain (3 = ×3), bornée à 1…8. */
+export function gainEntree(sensibilite) { return bornerSensibilite(sensibilite); }
+
+/**
+ * Multiplie un bloc par le gain d'entrée (la sensibilité). NE BORNE PAS à ±1 : une crête au-dessus de 1 reste exacte pour le
+ * niveleur (un écrêtage ici déformerait la voix avant mesure). Renvoie un nouveau tableau ; l'entrée n'est pas modifiée.
+ */
+export function appliquerGainEntree(samples, gain) {
+  const g = gainEntree(gain);
+  const sortie = new Float32Array(samples.length);
+  for (let i = 0; i < samples.length; i++) sortie[i] = samples[i] * g;
+  return sortie;
+}
+
+export const NIVEAU_PLANCHER_DBFS = -120;
+
+/** Niveau en dBFS d'un RMS (0…1) ; plancher −120 dB pour un signal nul ou négatif. */
+export function niveauDbfs(rms) {
+  const r = Number(rms);
+  if (!(r > 0)) return NIVEAU_PLANCHER_DBFS;
+  return Math.max(NIVEAU_PLANCHER_DBFS, 20 * Math.log10(r));
+}
+
+export const NIVELEUR_CIBLE_DBFS = -18; // niveau visé pour la parole
+export const NIVELEUR_FENETRE_S = 0.3; // RMS lissé sur les 300 ms les plus récentes
+export const NIVELEUR_GAIN_MAX = 12; // plafond : ×12 (+21,6 dB)
+export const NIVELEUR_GAIN_MIN = 1 / 12; // plancher : ÷12 (−21,6 dB), pour qu'une voix très forte ne tombe pas à zéro
+export const NIVELEUR_PORTE_DBFS = -55; // sous ce niveau le gain ne monte pas (pas d'amplification du souffle)
+export const NIVELEUR_MONTEE_DB_S = 6; // montée lente : au plus +6 dB par seconde
+export const NIVELEUR_DESCENTE_DB_S = 20; // descente rapide : jusqu'à −20 dB par seconde
+
+/**
+ * Niveleur de voix : amène la parole vers NIVELEUR_CIBLE_DBFS. Le gain suit le RMS lissé (fenêtre de 300 ms) avec une montée
+ * limitée et une descente rapide. Sous la porte de bruit, il ne monte pas et redescend vers ×1. Gain courant dans `gain`.
+ */
+export class NiveleurVoix {
+  constructor({ cibleDbfs = NIVELEUR_CIBLE_DBFS } = {}) {
+    this.cibleDbfs = cibleDbfs;
+    this.gain = 1;
+    this._fenetre = []; // blocs récents : { duree, carre } (carre = RMS² du bloc)
+  }
+
+  /** RMS lissé sur les blocs de la fenêtre (0…1). Le plus ancien bloc sort dès que la fenêtre dépasse 300 ms. */
+  _lisser(rms, dureeS) {
+    this._fenetre.push({ duree: dureeS, carre: rms * rms });
+    let duree = this._fenetre.reduce((s, b) => s + b.duree, 0);
+    while (this._fenetre.length > 1 && duree > NIVELEUR_FENETRE_S) {
+      duree -= this._fenetre.shift().duree;
+    }
+    const somme = this._fenetre.reduce((s, b) => s + b.carre * b.duree, 0);
+    return duree > 0 ? Math.sqrt(Math.max(0, somme) / duree) : 0;
+  }
+
+  /** Met le gain à jour avec le RMS d'un bloc (0…1) et sa durée (s). Renvoie le gain courant. */
+  mettreAJour(rms, dureeS) {
+    if (!(dureeS > 0)) return this.gain;
+    const niveau = niveauDbfs(this._lisser(Math.max(0, Number(rms) || 0), dureeS));
+    let cible;
+    if (niveau < NIVELEUR_PORTE_DBFS) {
+      cible = Math.min(this.gain, 1); // porte de bruit : le gain peut descendre, jamais monter
+    } else {
+      cible = Math.max(NIVELEUR_GAIN_MIN, Math.min(NIVELEUR_GAIN_MAX, 10 ** ((this.cibleDbfs - niveau) / 20)));
+    }
+    const actuelDb = 20 * Math.log10(this.gain);
+    const ecartDb = 20 * Math.log10(cible) - actuelDb;
+    const pasDb = ecartDb > 0
+      ? Math.min(ecartDb, NIVELEUR_MONTEE_DB_S * dureeS)
+      : Math.max(ecartDb, -NIVELEUR_DESCENTE_DB_S * dureeS);
+    this.gain = 10 ** ((actuelDb + pasDb) / 20);
+    return this.gain;
+  }
+
+  /**
+   * Bloc de Float32 : renvoie un NOUVEAU tableau = bloc × gain courant, borné à −1…1 (le limiteur doux vient après).
+   * Nombre (RMS du bloc) : met le gain à jour et le renvoie.
+   */
+  traiter(bloc, dureeS) {
+    if (typeof bloc === 'number') return this.mettreAJour(bloc, dureeS);
+    const g = this.mettreAJour(niveauRms(bloc), dureeS);
+    const sortie = new Float32Array(bloc.length);
+    for (let i = 0; i < bloc.length; i++) sortie[i] = Math.max(-1, Math.min(1, bloc[i] * g));
+    return sortie;
+  }
+}
+
+export const ALERTE_NIVEAU_DBFS = -40;
+export const ALERTE_NIVEAU_DUREE_S = 2;
+
+/**
+ * Alerte « parole trop basse » : true UNE SEULE FOIS quand le niveau reste sous le seuil pendant la durée, bouton
+ * enfoncé. Réarmée dès que le niveau remonte au seuil ou que le bouton est relâché (le compte repart de zéro).
+ */
+export class AlerteNiveau {
+  constructor({ seuilDbfs = ALERTE_NIVEAU_DBFS, dureeS = ALERTE_NIVEAU_DUREE_S } = {}) {
+    this.seuilDbfs = seuilDbfs;
+    this.dureeS = dureeS;
+    this._debut = null; // instant (s) où le niveau est passé sous le seuil
+    this._armee = true;
+  }
+
+  /** `dbfs` niveau courant, `t` instant en secondes, `presse` bouton enfoncé. Renvoie true au seul déclenchement. */
+  pousser(dbfs, t, presse) {
+    if (!presse || !(dbfs < this.seuilDbfs)) { this._debut = null; this._armee = true; return false; }
+    if (this._debut === null) this._debut = t;
+    if (this._armee && t - this._debut >= this.dureeS - 1e-9) { this._armee = false; return true; }
+    return false;
+  }
+}
+
+// ============================================================================
 // 6 ter. Double flux : contre-pression et régulation du débit audio (pur, horloge injectée)
 // ============================================================================
 
@@ -701,16 +839,19 @@ export async function demanderMicro() {
  * Émission d'un micro (PC pour « Parler », téléphone pour son micro). `envoyer(octets)` reçoit chaque paquet ; `estEnvoiPermis()`
  * dit si l'on doit envoyer (semi-duplex, liaison, écoute demandée). `codec` : Opus, PCM16 (défaut sans Opus) ou µ-law ;
  * `trameMs` : durée d'un paquet (60 ou 100 ms selon le relais). Filtre passe-haut 80 Hz avant l'encodeur ; passe-bas 7 kHz
- * avant le passage à 16 kHz. À l'arrêt, un paquet FIN signale la fin de parole.
+ * avant le passage à 16 kHz. Puis, avant l'encodage : gain d'entrée (sensibilité), niveleur de voix, limiteur doux.
+ * À l'arrêt, un paquet FIN signale la fin de parole.
  */
 export class EmissionMicro extends EventTarget {
-  constructor({ envoyer, estEnvoiPermis = () => true, opus = false, codec = null, trameMs = TRAME_MS, semiDuplex = null }) {
+  constructor({ envoyer, estEnvoiPermis = () => true, opus = false, codec = null, trameMs = TRAME_MS, semiDuplex = null, sensibilite = SENSIBILITE_DEFAUT }) {
     super();
     this.envoyer = envoyer;
     this.estEnvoiPermis = estEnvoiPermis;
     this.codec = codec ?? (opus ? CODEC.OPUS48 : CODEC.PCM16);
     this.trameMs = trameMs;
     this.semiDuplex = semiDuplex;
+    this._gainEntree = gainEntree(sensibilite);
+    this._niveleur = new NiveleurVoix();
     this.flux = null;
     this.ctx = null;
     this.noeud = null;
@@ -779,6 +920,8 @@ export class EmissionMicro extends EventTarget {
     if (!ecoute) { this._decoupeur.reste = new Float32Array(0); this._groupe = []; return; }
     let copie = this._hp.traiter(entree);
     if (this._antiRepli) copie = this._antiRepli.traiter(copie);
+    copie = appliquerGainEntree(copie, this._gainEntree);
+    copie = limiteurDoux(this._niveleur.traiter(copie, entree.length / fIn));
     const opus = this.codec === CODEC.OPUS48;
     for (const trame of this._decoupeur.pousser(copie)) {
       const r = reechantillonner(trame, fIn, fOut);
@@ -989,12 +1132,13 @@ const DISTANT_VIDE = () => ({ hautParleur: false, micro: false, opus: false, pcm
  * « voixstat » et « voieaudio » ({ ouverte }). Événements émis : « etat », « niveau », « qualite ».
  */
 export class ControleurMicroPc extends EventTarget {
-  constructor({ transport, peutParler = () => true, etatLiaison = () => ({ liaison: true, urgence: false }) }) {
+  constructor({ transport, peutParler = () => true, etatLiaison = () => ({ liaison: true, urgence: false }), sensibilite = SENSIBILITE_DEFAUT }) {
     super();
     this.t = transport;
     this.sortie = new SortieAudio();
     this.peutParler = peutParler;
     this.etatLiaison = etatLiaison;
+    this.sensibilite = gainEntree(sensibilite);
     this.prise = new PriseDeParole({ peutParler: () => this.peutParler(), surChangement: (etat, raison) => this._evt(raison) });
     this.emission = null;
     this.voix = null;
@@ -1040,6 +1184,9 @@ export class ControleurMicroPc extends EventTarget {
     });
   }
 
+  /** Sensibilité du micro (gain d'entrée) : prise en compte à la prochaine parole. */
+  reglerSensibilite(v) { this.sensibilite = gainEntree(v); }
+
   /** Ouvre la voie audio dès que la liaison est là : tout actif par défaut. Elle se ferme avec la liaison (coupeTout). */
   ouvrirVoie() {
     this.t.demanderAudio(true);
@@ -1083,6 +1230,7 @@ export class ControleurMicroPc extends EventTarget {
       estEnvoiPermis: () => this.prise.etat === 'parle',
       codec: this.codecNegocie(),
       trameMs: trameMsPourRelais(this.relaisAudio()),
+      sensibilite: this.sensibilite,
     });
     emission.addEventListener('niveau', (ev) => this.dispatchEvent(new CustomEvent('niveau', { detail: { source: 'parole', valeur: niveauAffiche(ev.detail) } })));
     this.emission = emission;
