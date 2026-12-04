@@ -139,3 +139,20 @@ test('service worker : chaque son de l’index est dans la liste de mise en cach
   assert.ok(liste.has('sons/index.json'));
   assert.ok(sw.includes("'js/micro-pc.js'") && sw.includes("'js/sons-rover.js'"));
 });
+
+test('BanqueSonsPc : sans fetch injecté, utilise le fetch global sans erreur de liaison (Illegal invocation)', async () => {
+  const avant = globalThis.fetch;
+  // un faux fetch qui exige d'être appelé sur globalThis, comme le vrai fetch du navigateur
+  globalThis.fetch = function (...a) {
+    if (this !== globalThis && this !== undefined) throw new TypeError('Illegal invocation');
+    return Promise.resolve({ ok: true, json: async () => [{ id: 'banane', nom: 'Banana', categorie: 'fun', fichier: 'sons/banane.mp3', duree: 2 }] });
+  };
+  try {
+    const { BanqueSonsPc } = await import('../js/sons-rover.js');
+    const b = new BanqueSonsPc();
+    const sons = await b.charger();
+    assert.equal(sons.length, 1);
+  } finally {
+    globalThis.fetch = avant;
+  }
+});

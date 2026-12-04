@@ -21,6 +21,7 @@ const ICONES = {
   // --- navigation ---
   pilotage: '<path d="M12 3l-3 3.2h6zM12 21l-3-3.2h6zM3 12l3.2-3v6zM21 12l-3.2-3v6z"/><circle cx="12" cy="12" r="1.6"/>',
   modes: '<rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/>',
+  sons: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
   bord: '<path d="M4.5 17a7.5 7.5 0 1 1 15 0"/><path d="M12 17l3.6-5"/><path d="M4 20h16"/>',
   reglages: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   partage: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h3v3h-3zM19 14h1M14 19h1M17.5 19.5H20M20 17v.01"/>',

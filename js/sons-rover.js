@@ -104,7 +104,7 @@ export function decisionDeclenchement(enCours, enPlus = false) {
 
 /** Côté PC : charge l'index et le fournit à l'interface. Rien n'est joué ici. */
 export class BanqueSonsPc {
-  constructor({ url = 'sons/index.json', fetchFn = globalThis.fetch } = {}) {
+  constructor({ url = 'sons/index.json', fetchFn = (...a) => globalThis.fetch(...a) } = {}) {
     this.url = url;
     this.fetchFn = fetchFn;
     this.sons = [];
@@ -125,7 +125,7 @@ export class BanqueSonsPc {
 
 /** Côté téléphone : charge chaque son à la première demande (une seule fois), puis le garde en mémoire. */
 export class LecteurSonsTel extends EventTarget {
-  constructor({ sortie, url = 'sons/index.json', fetchFn = globalThis.fetch }) {
+  constructor({ sortie, url = 'sons/index.json', fetchFn = (...a) => globalThis.fetch(...a) }) {
     super();
     this.sortie = sortie;
     this.url = url;
