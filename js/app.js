@@ -24,6 +24,7 @@ import { poserTexte, poserDonnee } from './utile.js';
 import { Diagnostic, Limiteur, etatSecurites } from './diagnostic.js';
 import { commandesVitesse, limiterVitesse, rotationPour } from './vitesse.js';
 import { MesureLatence, EssaiQualiteLiaison } from './latence.js';
+import { HudVideo } from './hud-video.js';
 import { normaliser180 } from './lissage.js';
 import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patrouille.js';
 import { initFigures } from './figures-panneau.js';
@@ -2162,6 +2163,16 @@ const codeSaisi = (id) => {
 };
 // ---- retour vidéo (PC) : plein écran, carte en miniature ; rotation et miroir réglables (téléphone posé de travers) ----
 let infoCamera = '';
+// HUD vidéo : stats mesurées ici (qualité, cadence, débit), affichées en surimpression à 10 Hz seulement quand la vidéo est visible
+const videoHud = { hauteur: null, ips: null, mbit: null };
+const hudVideo = new HudVideo($('#hud-video'));
+let hudAffiche = lire('hud-video') !== '0';
+const entreesHud = () => ({ etat: S.etat, tEtat: S.tEtat, ms: latence.ms, sansReponse: latence.sansReponse, video: videoHud, ligne: diagnostic.ligne });
+function appliquerHud() {
+  $('#hud-video').hidden = !hudAffiche;
+  $('#video-hud').setAttribute('aria-pressed', String(hudAffiche));
+  if (hudAffiche && !$('#video-poste').hidden) hudVideo.demarrer(entreesHud); else hudVideo.arreter();
+}
 let octetsVideo = 0;
 let fpsVideo = 60; // le téléphone démarre en 720p à 60 i/s
 let imagesVideo = 0;
@@ -2176,6 +2187,7 @@ function dessinerVideo(image) {
   const quart = rot % 180 !== 0;
   const cl = quart ? h : l;
   const ch = quart ? l : h;
+  videoHud.hauteur = Math.min(l, h); // le petit côté : 720p ou 1080p, que l'image soit tournée ou non
   if (cv.width !== cl || cv.height !== ch) { cv.width = cl; cv.height = ch; }
   const ctx = cv.getContext('2d');
   ctx.save();
@@ -2190,6 +2202,7 @@ function montrerVideo(visible) {
   $('#video-poste').hidden = !visible;
   $('#video-outils').hidden = !visible;
   $('#vue-pilotage').classList.toggle('avec-video', visible);
+  if (visible && hudAffiche) hudVideo.demarrer(entreesHud); else hudVideo.arreter();
 }
 function compterImageVideo() {
   imagesVideo++;
@@ -2197,6 +2210,8 @@ function compterImageVideo() {
   if (dt > 2) {
     const r = S.transport?.recepteur;
     const kbps = r ? Math.round(((r.octets - octetsVideo) * 8) / 1000 / dt) : 0;
+    videoHud.ips = imagesVideo / dt;
+    videoHud.mbit = (r ? ((r.octets - octetsVideo) * 8) / 1000 / dt : 0) / 1000;
     $('#video-info').textContent = `${(imagesVideo / dt).toFixed(0)} img/s · ${(kbps / 1000).toFixed(1)} Mbit/s · ${r?.mode ?? ''} ${infoCamera}`;
     if (dt > 5) { imagesVideo = 0; debutVideo = performance.now(); octetsVideo = r?.octets ?? 0; }
   }
@@ -2221,12 +2236,15 @@ function basculerVideo(actif) {
   const t = S.transport;
   if (t?.nom !== 'relais') return;
   imagesVideo = 0; debutVideo = performance.now(); octetsVideo = 0;
+  videoHud.hauteur = null; videoHud.ips = null; videoHud.mbit = null; // « — » tant que la mesure n'est pas faite
   t.demanderVideo(actif, afficherImageVideo);
   if (actif) { montrerVideo(true); $('#video-info').textContent = 'Démarrage de la caméra du téléphone…'; }
   if (!actif) montrerVideo(false);
   $('#btn-video').dataset.etat = actif ? 'on' : 'off';
 }
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
+$('#video-hud').addEventListener('click', () => { hudAffiche = !hudAffiche; stocker('hud-video', hudAffiche ? '1' : '0'); appliquerHud(); });
+appliquerHud();
 $('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
 $('#video-camera').addEventListener('click', () => S.transport?.changerCamera?.());
 let hauteurVideo = 720;

@@ -110,4 +110,5 @@ Simple avant tout : pas d'appairage, pas de mot de passe (le code sert à se ret
 
 Les modules `relais-signal.js`, `relais-rtc.js`, `relais-liaison.js` et `relais-code.js` (appairage WebRTC direct, utile sur un Wi-Fi qui laisse les appareils se parler) sont conservés mais ne sont plus utilisés par l'interface.
 
+- **Instruments sur la vidéo (HUD)** : en bas de l'image, distance de l'obstacle devant (jauge vert / orange / rouge), vitesse, tension (ambre sous 6,2 V, rouge sous 5,6 V), cap, délai réseau (orange au-delà de 120 ms, rouge au-delà de 250 ms) et qualité vidéo ; ils ne captent aucun clic, le bouton HUD de la barre vidéo les masque (mémorisé).
 - **Qualité automatique** : si la liaison sature (Wi-Fi faible, 4G), la vidéo descend d'un cran toute seule (1080p, 720p60, 720p30, 540p, 360p, 240p à 15 i/s) pour laisser passer les ordres de pilotage ; elle remonte après 20 s de bonne liaison, jamais au-dessus du profil choisi (Fluide, Net ou Éco).

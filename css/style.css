@@ -969,6 +969,41 @@ button.choix:active { transform: scale(0.99); }
 .video-poste canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .video-poste .video-outils button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.55); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
 .video-poste #video-info { position: absolute; left: 12px; bottom: 6px; font: 11px monospace; color: #fff; text-shadow: 0 0 3px #000; z-index: 6; }
+
+/* HUD vidéo : instruments en surimpression, en bas au-dessus de l'arrêt d'urgence. Jamais de clic : pointer-events none partout. */
+.hud-video { position: absolute; z-index: 1; left: 12px; right: 12px; bottom: calc(var(--bas-sûr) + 96px); display: grid; gap: 6px; pointer-events: none; color: var(--t1); font-family: var(--police-mono); text-shadow: 0 0 3px #000, 0 0 8px rgba(0, 0, 0, .7); }
+.hud-video[hidden] { display: none; }
+.hud-etat, .hud-ligne { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 5px 10px; border-radius: 10px; background: rgba(5, 11, 18, .42); }
+.hud-etat { font: 600 13px/1.2 var(--police); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-point { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--t3); }
+.hud-etat[data-niveau="ok"] .hud-point, .hud-etat[data-niveau="info"] .hud-point { background: var(--positif); }
+.hud-etat[data-niveau="alerte"] .hud-point { background: var(--ambre); }
+.hud-etat[data-niveau="danger"] .hud-point { background: var(--negatif); }
+.hud-etat[data-niveau="danger"] { color: #ffd7d5; }
+.hud-distance { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.hud-titre { flex: none; font: 600 11px/1 var(--police); letter-spacing: .04em; text-transform: uppercase; color: var(--t2); }
+.hud-barre { position: relative; flex: 1; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .18); overflow: hidden; }
+.hud-barre i { position: absolute; inset: 0; background: var(--positif); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); }
+.hud-distance[data-couleur="orange"] .hud-barre i { background: var(--ambre); }
+.hud-distance[data-couleur="rouge"] .hud-barre i { background: var(--negatif); }
+.hud-distance[data-couleur="inconnue"] .hud-barre i { display: none; }
+.hud-val { flex: none; font: 700 15px/1 var(--police-mono); font-variant-numeric: tabular-nums; min-width: 6.5em; text-align: right; }
+.hud-distance[data-couleur="orange"] .hud-val { color: var(--ambre); }
+.hud-distance[data-couleur="rouge"] .hud-val { color: var(--negatif); }
+.hud-vitesse { flex: none; font: 700 26px/1 var(--police-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hud-secondaire { flex-wrap: wrap; gap: 6px 14px; padding: 4px 10px; font: 600 13px/1.2 var(--police-mono); font-variant-numeric: tabular-nums; }
+.hud-tension[data-niveau="alerte"] { color: var(--ambre); }
+.hud-tension[data-niveau="danger"] { color: var(--negatif); }
+.hud-cap, .hud-reseau { display: inline-flex; align-items: center; gap: 6px; }
+.hud-boussole { position: relative; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .7); }
+.hud-boussole i { position: absolute; left: 50%; bottom: 50%; width: 2px; height: 7px; margin-left: -1px; background: var(--accent); transform-origin: 50% 100%; transform: rotate(var(--cap, 0deg)); }
+.hud-boussole i[hidden] { display: none; }
+.hud-voyant { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--t3); }
+.hud-voyant[data-niveau="ok"] { background: var(--positif); }
+.hud-voyant[data-niveau="alerte"] { background: var(--ambre); }
+.hud-voyant[data-niveau="danger"] { background: var(--negatif); }
+.hud-video-txt { color: var(--t2); }
+@media (max-width: 380px) { .hud-vitesse { font-size: 22px; } .hud-val { min-width: 0; } }
 #vue-pilotage.avec-video .carte-zone { inset: auto; top: 84px; right: 12px; width: min(32vw, 320px); height: min(26vh, 220px); z-index: 4; border-radius: 12px; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 6px 24px rgba(0,0,0,.5); }
 
 /* Téléphone en mode léger (relais actif) : on ne dessine plus rien, seul le transfert compte */

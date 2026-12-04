@@ -109,6 +109,24 @@
       <div id="video-poste" class="video-poste" hidden>
         <canvas id="video-canvas" aria-label="Caméra du téléphone posé sur le rover"></canvas>
         <span id="video-info"></span>
+        <!-- Instruments en surimpression (HUD) : aucun clic, ils ne masquent ni les commandes ni l'arrêt d'urgence -->
+        <div id="hud-video" class="hud-video" aria-hidden="true">
+          <div class="hud-etat" data-niveau="neutre"><span class="hud-point"></span><span id="hud-etat">En attente du rover…</span></div>
+          <div class="hud-ligne">
+            <div class="hud-distance" data-couleur="inconnue">
+              <span class="hud-titre">Devant</span>
+              <span class="hud-barre"><i id="hud-distance-barre"></i></span>
+              <span class="hud-val" id="hud-distance">—</span>
+            </div>
+            <span class="hud-vitesse" id="hud-vitesse">— m/s</span>
+          </div>
+          <div class="hud-ligne hud-secondaire">
+            <span class="hud-tension" data-niveau="inconnu"><span id="hud-tension">— V</span></span>
+            <span class="hud-cap"><span class="hud-boussole"><i id="hud-aiguille" hidden></i></span><span id="hud-cap">—</span></span>
+            <span class="hud-reseau"><span class="hud-voyant" id="hud-voyant" data-niveau="inconnu"></span><span id="hud-reseau-ms">— ms</span></span>
+            <span class="hud-video-txt" id="hud-video-txt">—</span>
+          </div>
+        </div>
       </div>
       <div class="carte-zone">
         <canvas id="carte" aria-label="Carte en direct. Touchez un point pour y envoyer le rover."></canvas>
@@ -166,6 +184,7 @@
             <span>☀ <span id="video-expo-val">0</span></span>
             <button type="button" id="video-expo-plus" title="Exposition plus" aria-label="Exposition plus">+</button>
           </div>
+          <button type="button" id="video-hud" class="texte" aria-pressed="true" title="Instruments sur la vidéo (vitesse, distance, tension, cap, réseau) : afficher ou masquer" aria-label="Instruments sur la vidéo">HUD</button>
           <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
         </div>
         <div class="carte-info" aria-live="off">
