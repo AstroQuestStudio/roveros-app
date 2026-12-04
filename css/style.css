@@ -1067,8 +1067,6 @@ body.jpo-public .menu-lateral,
 body.jpo-public #console { display: none !important; }
 
 /* ===== Voix et sons (micro-pc.js, sons-rover.js) ===== */
-.video-outils .bouton-parler { width: auto; min-width: 40px; height: 40px; border-radius: 20px; padding: 0 12px; }
-.video-outils .bouton-parler.actif { background: var(--accent); color: var(--fond, #000); border-color: var(--accent); }
 .video-outils button:disabled { opacity: .4; cursor: not-allowed; }
 .micro-niveau { display: inline-block; width: 64px; height: 8px; border-radius: 4px; background: var(--ligne); overflow: hidden; vertical-align: middle; }
 .micro-niveau > span { display: block; height: 100%; width: 0; background: var(--facilite); transition: width .08s linear; }
@@ -1112,3 +1110,21 @@ body.jpo-public #console { display: none !important; }
 /* ===== Mesure de la voix (panneau Qualité du PC, une ligne par sens) ===== */
 .voix-stats { white-space: pre-line; font-variant-numeric: tabular-nums; margin: 4px 0 0; }
 .voix-stats:empty { display: none; }
+
+/* ===== Interface voix : 🎤 vert, rouge ou grisé ; 👂 grisé hors liaison ; panneau 🔊 flottant ; bannière « touchez l'écran » ===== */
+.video-outils .parler-pret { border-color: var(--positif); background: rgba(76, 195, 138, .9); color: #03160c; }
+.video-outils .parler-parle { border-color: var(--negatif); background: var(--negatif); color: #fff; }
+.video-outils .parler-impossible { opacity: .4; cursor: not-allowed; }
+.video-outils button[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
+.panneau-sons {
+  position: fixed; z-index: 40; top: var(--haut); left: 16px; right: 16px;
+  max-height: 80vh; overflow: auto; overscroll-behavior: contain;
+  padding: 4px 0 12px; border-radius: 16px; border: 1px solid var(--vitre-bord);
+  background: var(--s2); color: var(--t1); box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+}
+@media (min-width: 761px) { .panneau-sons { left: 300px; right: auto; width: 380px; } }
+.panneau-sons .sons-entete { padding: 12px 16px 4px; }
+.panneau-sons .sons-entete h2 { margin: 0; font-size: 18px; }
+.panneau-sons .sons-panneau { padding: 0 16px 8px; }
+.panneau-sons > .discret-bouton { margin: 4px 16px 0; }
+.rl-son { background: var(--ambre); color: #04201c; }

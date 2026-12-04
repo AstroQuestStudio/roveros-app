@@ -6,6 +6,8 @@
 // coupure. Partie navigateur : BanqueSonsPc (liste et boutons) et LecteurSonsTel (décodage et lecture). Aucune liste de sons
 // n'est codée en dur : tout vient de l'index, qui peut évoluer.
 
+import { toucheEditable } from './micro-pc.js';
+
 export const ID_SON = /^[A-Za-z0-9][A-Za-z0-9-]{0,23}$/;
 const FICHIER_SON = /^sons\/[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(wav|mp3|ogg|m4a)$/i;
 export const CLE_FAVORIS = 'roveros.sons.favoris';
@@ -281,7 +283,7 @@ export function monterPanneauSons(racine, { sons: tous, stockage = globalThis.lo
   const clavier = (ev) => {
     if (ev.repeat) return;
     if (ev.key === 'Escape') { commandes.arreter(); afficherEnCours(null); return; }
-    if (doc.activeElement && doc.activeElement !== doc.body) return; // un champ a le focus : on ne déclenche rien
+    if (toucheEditable(doc.activeElement)) return; // un champ de saisie a le focus : on ne déclenche rien
     if (/^[1-9]$/.test(ev.key)) {
       const son = touches().get(ev.key);
       if (son) declencher(son);

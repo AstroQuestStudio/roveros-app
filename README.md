@@ -130,10 +130,16 @@ Le téléphone posé sur le rover suit la personne devant sa caméra, à environ
 
 Deux sens de voix, en direct, sans enregistrement, et une banque de sons déclenchée depuis le PC.
 
+- **Tout actif par défaut** : la voie audio s’ouvre dès que le téléphone relais est connecté. Plus d’interrupteur à régler sur le téléphone : son haut-parleur joue la voix et les sons, son micro ne s’ouvre que sur l’ordre « Écouter ».
+- **Boutons de la colonne vidéo** : 🎤 Parler (vert = prêt, rouge = en train de parler, grisé = impossible, la raison s’affiche au survol et en toast ; maintenir, ou un clic pour commencer et un clic pour arrêter selon le réglage du panneau 🔊) · 👂 Écouter le rover · 🔊 panneau des sons (tir, recul, banque) · 🌙 écran du téléphone noir ou allumé. Touche M pour parler.
+- **Raccourcis** : touches 1 à 9 pour les sons, panneau ouvert ou fermé, hors des champs de saisie.
+- **Échap** : panneau ouvert sans son, il se ferme ; avec un son, il arrête le son. Échap déclenche aussi l’arrêt d’urgence, comme partout ailleurs.
+- **Double flux** : la voix descend d’un palier quand la vidéo ou les commandes souffrent ; la ligne « Double flux » du relevé vocal (sous les boutons) dit ce qui passe.
+
 - **PC vers téléphone** : maintenez « Parler » (ou la touche **M**) ; votre micro n'est ouvert que pendant l'appui. Le haut-parleur du téléphone joue votre voix. La barre Espace reste l'arrêt franc du rover.
-- **Téléphone vers PC** : « Écouter le rover » sur le PC. Le micro du téléphone est **coupé par défaut** ; il ne s'ouvre que si la personne active « Micro du rover » sur le téléphone, et n'envoie que pendant l'écoute. Le bandeau « Micro actif » s'affiche tant qu'il envoie.
-- **Banque de sons** : onglet « Sons » du PC, un bouton par son, touches 1 à 9, Échap pour tout couper, favoris (☆) gardés dans le navigateur. Le PC n'envoie que l'identifiant du son ; le téléphone le joue depuis son cache (`sons/index.json`, fichiers listés dans `sw.js`). Aucun son ne traverse le relais.
-- **Coupures** : liaison perdue, arrêt d'urgence, PC silencieux, onglet sans focus, écran du téléphone caché : tout s'arrête. Le haut-parleur et le micro du téléphone repassent à « coupé ».
+- **Téléphone vers PC** : « Écouter » (👂) sur le PC. Le micro du téléphone ne s'ouvre que sur cet ordre, et n'envoie que pendant l'écoute. Le bandeau « Micro actif » s'affiche tant qu'il envoie.
+- **Banque de sons** : panneau 🔊 du PC, un bouton par son, favoris (☆) gardés dans le navigateur. Le PC n'envoie que l'identifiant du son ; le téléphone le joue depuis son cache (`sons/index.json`, fichiers listés dans `sw.js`). Aucun son ne traverse le relais.
+- **Coupures** : liaison perdue, arrêt d'urgence, PC silencieux, onglet sans focus, écran du téléphone caché : tout s'arrête. Si le navigateur du téléphone suspend le son, la bannière « Touchez l’écran pour activer le son » s’affiche : un toucher suffit.
 - **Confidentialité** : les voies passent par les mêmes relais publics que le pilotage, sur un sujet dérivé du code. **Avant d'écouter des visiteurs, prévenez-les qu'ils sont entendus.** Le code `0001` est public : changez-le avant tout micro ouvert.
 - **Codec** : Opus 48 kHz à 48 kbit/s (WebCodecs) si les deux appareils le savent ; sinon PCM 16 bits 16 kHz, non compressé (≈ 256 kbit/s). Le µ-law 8 bits ne sert plus qu'aux anciens téléphones. Paquets de 60 ms (100 ms sur un relais au débit serré), relais VPS3 en premier, jamais EMQX. Tampon anti-gigue adaptatif (80 ms, jusqu'à 200 ms), dissimulation des pertes, fondus de 5 ms. Le PC affiche dans le panneau Voix ce qu'il émet, ce que le téléphone reçoit et ce que le PC reçoit.
 - **Limites** : rien n'est vérifié sur un vrai téléphone ni dans un vrai navigateur (micro, Opus, latence, écran éteint). Le larsen est évité par semi-duplex (le micro local se tait pendant la voix reçue) et par un limiteur, pas par une annulation d'écho complète.

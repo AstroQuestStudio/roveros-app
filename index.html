@@ -40,7 +40,6 @@
     <button type="button" data-vue="pilotage" class="actif" aria-current="page"><span class="ico-slot" data-icone="manette"></span><span>Pilotage</span></button>
     <button type="button" data-vue="modes"><span class="ico-slot" data-icone="modes"></span><span>Modes</span></button>
     <button type="button" data-vue="carte"><span class="ico-slot" data-icone="carte"></span><span>Carte</span></button>
-    <button type="button" data-vue="sons"><span class="ico-slot" data-icone="sons"></span><span>Sons</span></button>
     <button type="button" data-vue="reglages"><span class="ico-slot" data-icone="reglages"></span><span>Réglages</span></button>
     <button type="button" id="btn-menu-replier" class="menu-replier" aria-label="Replier le menu" title="Replier le menu"><span class="ico-slot" data-icone="replier"></span></button>
   </nav>
@@ -100,7 +99,6 @@
     <button type="button" data-vue="bord"><span class="ico-slot" data-icone="bord"></span><span>Bord</span></button>
     <button type="button" data-vue="reglages"><span class="ico-slot" data-icone="reglages"></span><span>Réglages</span></button>
     <button type="button" data-vue="partage"><span class="ico-slot" data-icone="partage"></span><span>Partage</span></button>
-    <button type="button" data-vue="sons" id="nav-sons"><span class="ico-slot" data-icone="sons"></span><span>Sons</span></button>
   </nav>
 
   <main class="contenu">
@@ -168,8 +166,10 @@
           <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
           <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
           <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
-          <button type="button" id="btn-parler" class="bouton-parler" title="Parler dans le haut-parleur du rover : maintenez le bouton (ou la barre Espace)" aria-label="Parler au rover" disabled>🎙 Parler</button>
-          <button type="button" id="btn-ecouter" aria-pressed="false" title="Écouter le micro du téléphone (il faut que son micro du rover soit activé là-bas)" aria-label="Écouter le rover" disabled>👂 Écouter</button>
+          <button type="button" id="btn-parler" class="parler-impossible" aria-disabled="true" title="Parler dans le haut-parleur du rover : maintenez le bouton (ou la touche M)" aria-label="Parler">🎤</button>
+          <button type="button" id="btn-ecouter" aria-pressed="false" aria-disabled="true" title="Écouter le micro du téléphone relais" aria-label="Écouter le rover">👂</button>
+          <button type="button" id="btn-sons" aria-pressed="false" aria-controls="panneau-sons" title="Sons du rover : tir, banque de sons (touches 1 à 9, Échap coupe tout)" aria-label="Sons du rover">🔊</button>
+          <button type="button" id="btn-ecran-tel" aria-pressed="false" title="Écran du téléphone relais : noir ou allumé (le téléphone peut refuser le noir)" aria-label="Écran du téléphone : allumé">🌙</button>
           <span class="micro-niveau" id="micro-niveau" aria-hidden="true"><span id="micro-niveau-barre"></span></span>
           <span class="micro-etat" id="micro-etat" role="status"></span>
           <p class="note voix-stats" id="voix-stats" aria-live="off" title="Mesure de la voix, rafraîchie chaque seconde pendant l'émission ou l'écoute"></p>
@@ -192,7 +192,6 @@
             <span>☀ <span id="video-expo-val">0</span></span>
             <button type="button" id="video-expo-plus" title="Exposition plus" aria-label="Exposition plus">+</button>
           </div>
-          <button type="button" id="video-hud" class="texte" aria-pressed="true" title="Instruments sur la vidéo (vitesse, distance, tension, cap, réseau) : afficher ou masquer" aria-label="Instruments sur la vidéo">HUD</button>
           <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
         </div>
         <div class="carte-info" aria-live="off">
@@ -251,6 +250,23 @@
           </div>
           <span class="zone-aide">Glissez pour tourner</span>
         </div>
+      </div>
+
+      <!-- Sons du rover : ouvert par 🔊 (colonne vidéo), fermé par défaut. Tir, recul, banque de sons (touches 1 à 9, Échap). -->
+      <div id="panneau-sons" class="panneau-sons" role="dialog" aria-label="Sons du rover" hidden>
+        <div class="sons-entete">
+          <h2>Sons du rover</h2>
+          <button type="button" class="sons-tir" id="sons-tir" aria-label="Tir : joue le son du tir sur le téléphone">💥 TIR</button>
+          <label class="sons-reglage sons-recul"><input type="checkbox" id="sons-recul"> Recul du tir <span class="note">(une secousse : environ 5 cm en arrière puis autant en avant ; désactivé par défaut ; refusé si un obstacle est vu ou sans information récente)</span></label>
+          <p class="note">Un clic, ou la touche 1 à 9. Échap coupe tout. Le téléphone joue le son depuis son cache.</p>
+          <label class="sons-reglage"><input type="checkbox" id="sons-en-plus"> Laisser le son en cours (en plus)</label>
+          <label class="sons-reglage">Volume <input type="range" id="sons-volume" min="0" max="100" value="100"></label>
+          <label class="sons-reglage"><input type="checkbox" id="parole-bascule"> Parler : un clic pour commencer, un clic pour arrêter (sinon, maintenir 🎤)</label>
+          <button type="button" class="bouton" id="sons-arreter">Tout arrêter (Échap)</button>
+          <p class="sons-en-lecture" id="sons-en-lecture" aria-live="polite"></p>
+        </div>
+        <div id="sons-panneau" class="sons-panneau"></div>
+        <button type="button" class="bouton discret-bouton" id="sons-fermer">Fermer</button>
       </div>
 
       <!-- Patrouille : on touche les points sur la carte (6 au plus), puis Lancer -->
@@ -668,21 +684,6 @@
         <p class="aide petit" id="partage-hors-ligne">Une fois la page ouverte, elle fonctionne aussi sans connexion internet.</p>
       </div>
     </section>
-    <!-- ===== Sons : banque de sons du rover (déclenchés par le PC, joués par le haut-parleur du téléphone) ===== -->
-    <section id="vue-sons" class="vue defilant" aria-label="Sons du rover">
-      <div class="sons-entete">
-        <h2>Sons du rover</h2>
-        <button type="button" class="sons-tir" id="sons-tir" aria-label="Tir : joue le son du tir sur le téléphone">TIR</button>
-        <label class="sons-reglage sons-recul"><input type="checkbox" id="sons-recul"> Recul du tir <span class="note">(une secousse : environ 5 cm en arrière puis autant en avant ; désactivé par défaut ; refusé si un obstacle est vu ou sans information récente)</span></label>
-        <p class="note">Un clic, ou la touche 1 à 9 (rien d'autre à l'écran). Échap coupe tout. Le téléphone joue le son depuis son cache.</p>
-        <label class="sons-reglage"><input type="checkbox" id="sons-en-plus"> Laisser le son en cours (en plus)</label>
-        <label class="sons-reglage">Volume <input type="range" id="sons-volume" min="0" max="100" value="100"></label>
-        <button type="button" class="bouton" id="sons-arreter">Tout arrêter (Échap)</button>
-        <button type="button" class="bouton" id="btn-ecran-tel" aria-pressed="false" title="Éteint ou rallume l'écran du téléphone relais (voile noir ; le téléphone peut refuser le noir)">Écran du téléphone : allumé</button>
-        <p class="sons-en-lecture" id="sons-en-lecture" aria-live="polite"></p>
-      </div>
-      <div id="sons-panneau" class="sons-panneau"></div>
-    </section>
   </main>
 
   <!-- ===== Arrêt d'urgence : pilule rouge, toujours visible ===== -->
@@ -762,9 +763,8 @@
     <button type="button" class="bouton" id="rl-suivi" aria-pressed="false" title="Le téléphone suit la personne devant sa caméra (désactivé au démarrage)">Suivi caméra : arrêté</button>
     <p class="statut-relais" id="rl-suivi-etat" role="status"></p>
     <div class="rl-audio" id="rl-audio">
-      <label class="rl-interrupteur"><input type="checkbox" id="rl-haut"> Haut-parleur du rover <span class="note">(la voix du PC et ses sons passent ici)</span></label>
+      <p class="rl-banniere rl-son" id="rl-son" hidden role="status">Touchez l'écran pour activer le son</p>
       <label class="rl-reglage">Volume <input type="range" id="rl-volume" min="0" max="100" value="100"></label>
-      <label class="rl-interrupteur"><input type="checkbox" id="rl-micro"> Micro du rover <span class="note">(coupé par défaut)</span></label>
       <p class="rl-banniere" id="rl-banniere" hidden role="status">Micro actif : le PC écoute en direct ce qui se dit ici. Rien n'est enregistré.</p>
       <p class="note" id="rl-micro-note">Prévenez les visiteurs qu'ils sont entendus quand le micro est actif.</p>
       <div class="rl-ecran">

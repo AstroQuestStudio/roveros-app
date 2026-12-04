@@ -28,7 +28,7 @@ import { MesureLatence, EssaiQualiteLiaison } from './latence.js';
 import { HudVideo } from './hud-video.js';
 import { normaliser180 } from './lissage.js';
 import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patrouille.js';
-import { ControleurMicroPc } from './micro-pc.js';
+import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, toucheEditable } from './micro-pc.js';
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
 import { EcranNoir, monterVoile, lireReglageAuto, ecrireReglageAuto, DELAI_REGLAGE_CAMERA_MS } from './ecran-noir.js';
@@ -57,6 +57,8 @@ const lire = (cle) => { try { return localStorage.getItem(`roveros.${cle}`); } c
 // 1. État global de l'application
 // ============================================================================
 
+// Contrôleur de la voix du PC : créé à la connexion relais (microPcCree). Déclaré ici : majUrgenceUI s'exécute à l'initialisation.
+let microPc = null;
 const S = {
   transport: null,
   modes: [], // noms des comportements, dans l'ordre des indices de la trame ÉTAT
@@ -520,7 +522,14 @@ function utiliserTransport(transport) {
       majLigneEtat(S.etat);
     }
   };
-  transport.addEventListener('etat', (ev) => { if (S.transport === transport) { surEtatLiaison(transport, ev.detail); majBoutonsVoix(); if (ev.detail?.etat !== 'connecte') coupeAudioPc('liaison perdue'); } });
+  transport.addEventListener('etat', (ev) => {
+    if (S.transport !== transport) return;
+    surEtatLiaison(transport, ev.detail);
+    if (ev.detail?.etat === 'connecte' && transport.nom === 'relais') microPcCree().ouvrirVoie(); // voie audio dès la liaison : tout actif par défaut
+    majBoutonsVoix();
+    if (ev.detail?.etat !== 'connecte') coupeAudioPc('liaison perdue');
+  });
+  transport.addEventListener('voieaudio', () => { if (S.transport === transport) majBoutonsVoix(); });
   transport.addEventListener('trame', (ev) => { if (S.transport === transport) surTrame(ev.detail); });
   transport.addEventListener('ecriture', (ev) => { if (S.transport !== transport) return; S.ecritureKo = !ev.detail.ok; noter(ev.detail.ok ? 'app' : 'err', ev.detail.ok ? 'Les commandes repartent' : 'Les écritures Bluetooth échouent : le rover ne reçoit plus les commandes', { toast: false }); majLigneEtat(S.etat); });
   if (transport.nom === 'demo' && journal.envois.type.subarray(0, Math.min(journal.envois.total, journal.envois.cap)).every((tp) => tp !== 0x01)) {
@@ -1306,6 +1315,7 @@ function confirmerUrgence(e, depuisBoucle = false) {
 }
 
 function majUrgenceUI() {
+  majBoutonsVoix(); // Parler et Écouter suivent l'arrêt d'urgence
   const verrou = S.urgence.actif;
   bouton.dataset.etat = verrou ? 'verrouille' : 'libre';
   $('#urgence-titre').textContent = verrou ? 'Urgence active' : "Arrêt d'urgence";
@@ -2260,12 +2270,12 @@ let infoCamera = '';
 // HUD vidéo : stats mesurées ici (qualité, cadence, débit), affichées en surimpression à 10 Hz seulement quand la vidéo est visible
 const videoHud = { hauteur: null, ips: null, mbit: null };
 const hudVideo = new HudVideo($('#hud-video'));
-let hudAffiche = lire('hud-video') !== '0';
+let hudAffiche = false; // HUD désactivé par défaut (le bouton HUD a été retiré de la colonne vidéo ; #hud-video reste utilisé)
 const entreesHud = () => ({ etat: S.etat, tEtat: S.tEtat, ms: latence.ms, sansReponse: latence.sansReponse, video: videoHud, ligne: diagnostic.ligne });
 function appliquerHud() {
-  $('#hud-video').hidden = !hudAffiche;
-  $('#video-hud').setAttribute('aria-pressed', String(hudAffiche));
-  if (hudAffiche && !$('#video-poste').hidden) hudVideo.demarrer(entreesHud); else hudVideo.arreter();
+  const hud = $('#hud-video');
+  if (hud) hud.hidden = !hudAffiche;
+  if (hudAffiche && !$('#video-poste')?.hidden) hudVideo.demarrer(entreesHud); else hudVideo.arreter();
 }
 let octetsVideo = 0;
 let fpsVideo = 60; // le téléphone démarre en 720p à 60 i/s
@@ -2337,7 +2347,6 @@ function basculerVideo(actif) {
   $('#btn-video').dataset.etat = actif ? 'on' : 'off';
 }
 $('#video-fermer').addEventListener('click', () => basculerVideo(false));
-$('#video-hud').addEventListener('click', () => { hudAffiche = !hudAffiche; stocker('hud-video', hudAffiche ? '1' : '0'); appliquerHud(); });
 appliquerHud();
 $('#video-rot').addEventListener('click', () => { stocker('video-rot', String((reglageVideo().rot + 90) % 360)); });
 $('#video-camera').addEventListener('click', () => S.transport?.changerCamera?.());
@@ -2526,25 +2535,43 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 window.roveros = { S, carte, pilote, reglages };
 
 // ============================================================================
-// 11. Voix et sons : « Parler » et « Écouter » sur le PC, interrupteurs et volume sur le téléphone, banque de sons du PC
+// 11. Voix et sons : Parler Parler et Écouter Écouter sur le PC, Sons panneau des sons. Tout est actif par défaut (pas d'interrupteur).
 // ============================================================================
 
-// Parler : appui maintenu sur le bouton, ou la touche M (la barre Espace reste l'arrêt franc du rover).
+// Parler : appui maintenu sur Parler (mode par défaut) ou un clic pour commencer et un clic pour arrêter ; la touche M dans les deux cas.
+// La barre Espace reste l'arrêt franc du rover.
 const TOUCHE_PARLER = 'm';
-let microPc = null;
+const stockageVoix = (() => { try { return globalThis.localStorage; } catch { return null; } })();
+let modeParole = lireModeParole(stockageVoix);
 let panneauSons = null;
 const sonsPc = new BanqueSonsPc();
 let phoneUiLiee = false;
+let derniereErreurMicro = '';
 
 /** La voix ne passe que sur une liaison établie, et jamais pendant un arrêt d'urgence. */
 function voixPossible() {
   return S.transport?.nom === 'relais' && S.transport.etat === 'connecte' && !S.urgence.actif;
 }
 
+/** État de Parler (pret, parle, impossible) et sa raison : le contrôleur quand il existe, sinon la même logique sans micro. */
+function etatVoix() {
+  if (microPc && microPc.t === S.transport) return microPc.etatParler();
+  return etatBoutonParler({ liaison: S.transport?.nom === 'relais' && S.transport.etat === 'connecte', urgence: S.urgence.actif });
+}
+
+/** Met Parler (vert, rouge, grisé) et Écouter à jour. Appelée à chaque état, changement de liaison, voie audio ou urgence. */
 function majBoutonsVoix() {
-  const ok = S.transport?.nom === 'relais' && S.transport.etat === 'connecte';
-  $('#btn-parler')?.toggleAttribute('disabled', !ok);
-  $('#btn-ecouter')?.toggleAttribute('disabled', !ok);
+  const p = etatVoix();
+  const parler = $('#btn-parler');
+  if (parler) {
+    parler.classList.toggle('parler-pret', p.etat === 'pret');
+    parler.classList.toggle('parler-parle', p.etat === 'parle');
+    parler.classList.toggle('parler-impossible', p.etat === 'impossible');
+    parler.setAttribute('aria-disabled', String(p.etat === 'impossible'));
+    parler.setAttribute('aria-pressed', String(p.etat === 'parle'));
+    parler.title = `Parler : ${p.raison}`;
+  }
+  $('#btn-ecouter')?.setAttribute('aria-disabled', String(!voixPossible()));
 }
 
 /** Coupe tout ce qui part du PC : voix émise, écoute, sons en cours sur le téléphone. */
@@ -2554,59 +2581,110 @@ function coupeAudioPc(raison) {
   $('#btn-ecouter')?.setAttribute('aria-pressed', 'false');
 }
 
+/** Texte de #micro-etat (raison, micro ou haut-parleur du téléphone coupé) ; toast une fois par erreur de micro. */
 function surEtatVoix(d) {
-  const parler = $('#btn-parler');
-  parler?.setAttribute('aria-pressed', String(d.parle));
-  parler?.classList.toggle('actif', d.parle);
-  $('#btn-ecouter')?.setAttribute('aria-pressed', String(d.ecoute));
+  const p = etatVoix();
   const msgs = [];
   if (d.parle && d.distant && !d.distant.hautParleur) msgs.push('haut-parleur du rover coupé sur le téléphone');
   if (d.ecoute && d.distant && !d.distant.micro) msgs.push('micro du rover coupé sur le téléphone');
-  if (typeof d.raison === 'string' && d.raison.includes('indisponible')) msgs.push(d.raison);
+  if (p.etat === 'impossible') msgs.push(p.raison);
+  else if (d.raison && p.etat !== 'parle') msgs.push(d.raison);
   $('#micro-etat').textContent = msgs.join(' · ');
+  $('#btn-ecouter')?.setAttribute('aria-pressed', String(d.ecoute));
+  majBoutonsVoix();
+  const erreur = microPc?.micErreur ?? '';
+  if (erreur && erreur !== derniereErreurMicro) afficherToast('err', erreur);
+  derniereErreurMicro = erreur;
 }
 
 function microPcCree() {
   if (microPc && microPc.t === S.transport) return microPc;
   microPc?.coupeTout('changement de liaison');
-  microPc = new ControleurMicroPc({ transport: S.transport, peutParler: voixPossible });
+  microPc = new ControleurMicroPc({
+    transport: S.transport,
+    peutParler: voixPossible,
+    etatLiaison: () => ({ liaison: S.transport?.nom === 'relais' && S.transport.etat === 'connecte', urgence: S.urgence.actif }),
+  });
   microPc.addEventListener('niveau', (ev) => { $('#micro-niveau-barre').style.width = `${Math.round(ev.detail.valeur * 100)}%`; });
   microPc.addEventListener('etat', (ev) => surEtatVoix(ev.detail));
   microPc.addEventListener('qualite', (ev) => { $('#voix-stats').textContent = ev.detail.join('\n'); });
   return microPc;
 }
 
+/** Démarre la parole. Le premier appui ne fait qu'autoriser le micro du PC ; la raison s'affiche. */
 async function demarrerParole() {
-  if (!voixPossible()) { afficherToast('err', "Parler indisponible : liaison coupée ou arrêt d'urgence actif"); return; }
+  const p = etatVoix();
+  if (p.etat === 'impossible') { afficherToast('err', p.raison); return; }
   await microPcCree().appuyerParler();
 }
 
 function relacherParole() { microPc?.relacher('relâché'); }
 
+/** Mode « un clic pour commencer, un clic pour arrêter », ou touche M : démarre, ou arrête si l'on parle déjà. */
+function basculerParole() {
+  const p = etatVoix();
+  if (p.etat === 'impossible') { afficherToast('err', p.raison); return; }
+  if (p.etat === 'parle') relacherParole(); else demarrerParole();
+}
+
+/** Mode maintenu : le relâchement arrête la parole. En mode bascule, rien à faire au relâchement. */
+const relacheSiMaintenu = () => { if (modeParole === 'maintenu') relacherParole(); };
+
 function ecouterRover() {
   if (!voixPossible()) { afficherToast('err', "Écouter indisponible : liaison coupée ou arrêt d'urgence actif"); return; }
   const c = microPcCree();
-  $('#btn-ecouter').setAttribute('aria-pressed', String(!c.ecouteVoulue));
   c.ecouter(!c.ecouteVoulue);
+}
+
+/** Mode du bouton Parler, mémorisé. Changer de mode coupe ce qui se dit en cours. */
+function reglerModeParole(bascule) {
+  modeParole = bascule ? 'bascule' : 'maintenu';
+  ecrireModeParole(stockageVoix, modeParole);
+  relacherParole();
 }
 
 const btnParler = $('#btn-parler');
 btnParler?.addEventListener('pointerdown', (ev) => {
   ev.preventDefault();
+  if (modeParole !== 'maintenu' || etatVoix().etat === 'impossible') return; // impossible : le clic dira pourquoi
   btnParler.setPointerCapture?.(ev.pointerId);
   demarrerParole();
 });
-btnParler?.addEventListener('pointerup', relacherParole);
-btnParler?.addEventListener('pointercancel', relacherParole);
-btnParler?.addEventListener('lostpointercapture', relacherParole);
+btnParler?.addEventListener('pointerup', relacheSiMaintenu);
+btnParler?.addEventListener('pointercancel', relacheSiMaintenu);
+btnParler?.addEventListener('lostpointercapture', relacheSiMaintenu);
+btnParler?.addEventListener('click', () => { if (modeParole === 'bascule' || etatVoix().etat === 'impossible') basculerParole(); });
 $('#btn-ecouter')?.addEventListener('click', ecouterRover);
 window.addEventListener('keydown', (ev) => {
-  if (String(ev.key).toLowerCase() !== TOUCHE_PARLER || ev.repeat || ev.target !== document.body) return;
-  demarrerParole();
+  if (String(ev.key).toLowerCase() !== TOUCHE_PARLER || ev.repeat || toucheEditable(ev.target)) return;
+  if (modeParole === 'bascule' || etatVoix().etat === 'impossible') basculerParole();
+  else demarrerParole();
 });
-window.addEventListener('keyup', (ev) => { if (String(ev.key).toLowerCase() === TOUCHE_PARLER) relacherParole(); });
+window.addEventListener('keyup', (ev) => { if (String(ev.key).toLowerCase() === TOUCHE_PARLER) relacheSiMaintenu(); });
 window.addEventListener('blur', () => coupeAudioPc('onglet sans focus'));
 document.addEventListener('visibilitychange', () => { if (document.hidden) coupeAudioPc('écran caché'); });
+
+// ---- Panneau Sons : tir, recul, banque de sons, mode de la parole. Fermé par défaut ; les touches 1 à 9 marchent aussi fermé. ----
+const panneauSonsEl = $('#panneau-sons');
+const btnSons = $('#btn-sons');
+function montrerPanneauSons(on) {
+  if (!panneauSonsEl) return;
+  panneauSonsEl.hidden = !on;
+  btnSons?.setAttribute('aria-pressed', String(!!on));
+}
+btnSons?.addEventListener('click', () => montrerPanneauSons(!!panneauSonsEl?.hidden));
+$('#sons-fermer')?.addEventListener('click', () => montrerPanneauSons(false));
+const caseBascule = $('#parole-bascule');
+if (caseBascule) {
+  caseBascule.checked = modeParole === 'bascule';
+  caseBascule.addEventListener('change', () => reglerModeParole(caseBascule.checked));
+}
+// Échap, capture : panneau ouvert sans son en cours, il se ferme. Avec un son en cours, la banque l'arrête (sons-rover.js) et le
+// panneau reste. L'arrêt d'urgence sur Échap (section « Touches de sécurité ») n'est pas touché : il reste déclenché d'office.
+window.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape' || !panneauSonsEl || panneauSonsEl.hidden) return;
+  if (!$('#sons-en-lecture')?.textContent) montrerPanneauSons(false);
+}, true);
 
 /** Banque de sons du PC : un bouton par son, déclenché par identifiant. Refusée pendant un arrêt d'urgence. */
 async function montrerSons() {
@@ -2627,28 +2705,27 @@ async function montrerSons() {
 }
 montrerSons();
 
-/** Côté téléphone : interrupteurs du haut-parleur et du micro, volume, bandeau « Micro actif ». Une seule fois. */
+/** Côté téléphone : rien à régler (haut-parleur actif, micro sur ordre du PC). Bannière « touchez l'écran » si le son est suspendu. */
 function liePhone(r) {
   r.addEventListener('audio', (ev) => surEtatAudioTel(ev.detail));
+  r.addEventListener('son', (ev) => { const b = $('#rl-son'); if (b) b.hidden = !ev.detail?.suspendu; });
   r.addEventListener('ecran', (ev) => surOrdreEcran(ev.detail.noir));
   r.addEventListener('attention', () => ecran.attention());
   r.addEventListener('reglagevideo', () => { reglageCameraAt = performance.now(); });
   if (phoneUiLiee) return;
   phoneUiLiee = true;
-  $('#rl-haut')?.addEventListener('change', (ev) => relais?.reglerHautParleur(ev.target.checked));
-  $('#rl-micro')?.addEventListener('change', (ev) => relais?.reglerMicro(ev.target.checked));
+  // Le navigateur garde le son suspendu tant que l'écran n'a pas été touché : chaque toucher le reprend (sans effet s'il l'est déjà)
+  document.addEventListener('pointerdown', () => relais?.toucheEcran(), { capture: true, passive: true });
   $('#rl-volume')?.addEventListener('input', (ev) => relais?.reglerVolume(Number(ev.target.value) / 100));
   $('#rl-code')?.addEventListener('input', () => { if (relais?.dernierEtatAudio) surEtatAudioTel(relais.dernierEtatAudio); });
   document.addEventListener('visibilitychange', () => relais?.surVisibilite(document.hidden));
 }
 
 function surEtatAudioTel(d) {
-  if (d.haut !== undefined) $('#rl-haut').checked = d.haut;
-  $('#rl-micro').checked = !!d.micOn;
-  $('#rl-banniere').hidden = !d.envoi;
   $('#rl-micro-note').textContent = d.micOn
     ? (d.envoi ? "Le PC écoute en direct. Rien n'est enregistré." : "Micro ouvert : il n'envoie que lorsque le PC écoute.")
-    : "Micro coupé. Il ne s'ouvre que si vous l'activez ici.";
+    : "Micro coupé. Il ne s'ouvre que sur ordre du PC (Écouter).";
+  $('#rl-banniere').hidden = !d.envoi;
   $('#rl-avert-code').hidden = !(d.micOn && $('#rl-code')?.value.trim() === '0001');
   if (relais) relais.dernierEtatAudio = d;
   rafraichirVoile(); // le bandeau « Micro actif » reste visible au-dessus du voile
@@ -2755,7 +2832,9 @@ let ecranTelNoir = false;
 const btnEcranTel = $('#btn-ecran-tel');
 function majBoutonEcranTel() {
   if (!btnEcranTel) return;
-  btnEcranTel.textContent = `Écran du téléphone : ${ecranTelNoir ? 'noir' : 'allumé'}`;
+  const etat = `Écran du téléphone : ${ecranTelNoir ? 'noir' : 'allumé'}`;
+  btnEcranTel.setAttribute('aria-label', etat);
+  btnEcranTel.title = etat;
   btnEcranTel.setAttribute('aria-pressed', String(ecranTelNoir));
 }
 btnEcranTel?.addEventListener('click', () => {
