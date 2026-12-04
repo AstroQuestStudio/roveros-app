@@ -276,7 +276,9 @@ export class Pilote {
       manette: { x: 0, y: 0, w: 0 }, // manette de jeu du PC (manette-jeu.js) : les trois axes se superposent
       inclinaison: { x: 0, y: 0 },
       figure: { x: 0, y: 0, w: 0 }, // figures.js : consigne de la figure jouée (doigt maintenu)
+      suivi: { x: 0, y: 0, w: 0 }, // suivi-camera.js : le téléphone suit la personne (repère du rover)
     };
+    this.arretSuivi = null; // appelé par toutArreter() : le suivi caméra se désactive avec les autres arrêts
     this.contacts = new Set(); // sources avec un doigt actuellement posé
     this.monde = false; // repère du monde ou du rover
     this.bloque = false; // arrêt d'urgence verrouillé : on n'envoie plus rien
@@ -318,9 +320,9 @@ export class Pilote {
     const s = this.sources;
     const p = (v) => Math.round(limiter(v, -1, 1) * 100);
     return {
-      vx: p(s.joystick.x + s.clavier.x + s.inclinaison.x + s.figure.x + s.manette.x),
-      vy: p(s.joystick.y + s.clavier.y + s.inclinaison.y + s.figure.y + s.manette.y),
-      w: p(s.rotation.x + s.clavier.w + s.figure.w + s.manette.w),
+      vx: p(s.joystick.x + s.clavier.x + s.inclinaison.x + s.figure.x + s.manette.x + s.suivi.x),
+      vy: p(s.joystick.y + s.clavier.y + s.inclinaison.y + s.figure.y + s.manette.y + s.suivi.y),
+      w: p(s.rotation.x + s.clavier.w + s.figure.w + s.manette.w + s.suivi.w),
     };
   }
 
@@ -401,8 +403,10 @@ export class Pilote {
     s.clavier.x = s.clavier.y = s.clavier.w = 0;
     s.inclinaison.x = s.inclinaison.y = 0;
     s.figure.x = s.figure.y = s.figure.w = 0;
+    s.suivi.x = s.suivi.y = s.suivi.w = 0;
     this.contacts.clear();
     this._tReposContact = null;
     this._lisse = { vx: 0, vy: 0, w: 0 };
+    this.arretSuivi?.();
   }
 }

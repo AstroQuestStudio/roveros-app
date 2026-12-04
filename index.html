@@ -152,6 +152,7 @@
           <button type="button" id="video-torche" title="Lampe torche du téléphone (si la caméra la propose)" aria-label="Lampe torche" hidden>🔦</button>
           <button type="button" id="video-mise" class="texte" title="Mise au point : continue, ou verrouillée sur place" aria-label="Mise au point" hidden>AF</button>
           <button type="button" id="video-miroir" title="Image en miroir" aria-label="Miroir">⇋</button>
+          <button type="button" id="video-suivi" class="texte" data-etat="off" title="Suivi caméra : le téléphone suit la personne à environ 1 m (désactivé au démarrage)" aria-label="Suivi caméra">Suivre</button>
           <div class="video-reglages" id="video-zoom" hidden>
             <button type="button" id="video-zoom-moins" title="Zoom arrière" aria-label="Zoom arrière">−</button>
             <button type="button" class="texte" data-zoom="0.5" title="Zoom 0,5×" aria-label="Zoom 0,5 fois" hidden>0,5×</button>
@@ -688,6 +689,8 @@
       <input id="rl-code" type="text" inputmode="numeric" maxlength="12" value="0001" autocomplete="off" spellcheck="false">
     </label>
     <p class="statut-relais" id="rl-etat" role="status">Préparation…</p>
+    <button type="button" class="bouton" id="rl-suivi" aria-pressed="false" title="Le téléphone suit la personne devant sa caméra (désactivé au démarrage)">Suivi caméra : arrêté</button>
+    <p class="statut-relais" id="rl-suivi-etat" role="status"></p>
     <ol class="journal-relais" id="rl-journal" aria-label="Déroulement"></ol>
     <button type="button" class="bouton discret-bouton" id="rl-arreter" hidden>Arrêter le relais</button>
   </dialog>

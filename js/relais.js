@@ -5,7 +5,7 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 
@@ -13,10 +13,12 @@ const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie 
 
 export class Relais extends EventTarget {
   /** @param {() => import('./transport.js').Transport | null} fournirTransport  le transport du rover à relayer */
-  constructor(fournirTransport, { horloge = () => performance.now() } = {}) {
+  /** @param {object} options  suivi : le contrôleur du suivi caméra (suivi-camera.js), s'il existe */
+  constructor(fournirTransport, { horloge = () => performance.now(), suivi = null } = {}) {
     super();
     this.fournir = fournirTransport;
     this.horloge = horloge;
+    this.suivi = suivi;
     this.session = new SessionMqtt({ role: 'telephone' });
     this.veilleur = new VeilleurSilence(500);
     this.etat = 'prepare'; // prepare -> attente (relais connecté, PC pas encore là) -> actif (le PC pilote) -> arrete
@@ -86,6 +88,7 @@ export class Relais extends EventTarget {
 
   _relaisPerdu() {
     if (this.etat === 'arrete') return;
+    this.suivi?.desactiver('liaison avec le relais perdue');
     this._arreterRover(3);
     this._retirerEcouteurs();
     clearInterval(this._minuterie);
@@ -104,6 +107,9 @@ export class Relais extends EventTarget {
     this._dernierDuPC = performance.now();
     if (this.etat !== 'actif') { this.etat = 'actif'; this._signaler('PC connecté : il pilote le rover.'); }
     if (trame[0] === T_VIDEO) { this._commandeVideo(trame); return; }
+    if (trame[0] === T_SUIVI) { this._commandeSuivi(trame); return; } // jamais transmis au rover
+    // Le PC reprend la main (manette, arrêt, urgence) : le suivi s'arrête avant que la commande ne parte.
+    if ((trame[0] === T.MANETTE || trame[0] === T.STOP || trame[0] === T.URGENCE) && this.suivi?.actif) this.suivi.desactiver('commande du PC');
     if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
     this.recues++;
     if (!autoriserVersRover(trame)) {
@@ -133,6 +139,15 @@ export class Relais extends EventTarget {
     else if (code === 7) e?.reglerTorche(o === 1);
     else if (code === 8) e?.reglerMise(o === 1);
     else if (code === 9) e?.reglerExposition(decoderExposition(o ?? 8));
+  }
+
+  /** Suivi caméra demandé par le PC : [0xF4, 1] activer, [0xF4, 0] arrêter, [0xF4, 2, d] distance cible en dm. */
+  _commandeSuivi(trame) {
+    const s = this.suivi;
+    if (!s) return;
+    if (trame[1] === SUIVI.ACTIVER) s.activer();
+    else if (trame[1] === SUIVI.ARRETER) s.desactiver('demandé par le PC');
+    else if (trame[1] === SUIVI.DISTANCE) s.fixerDistance(decoderDistanceSuivi(trame[2]));
   }
 
   /** Le PC demande (ou n'a plus besoin de) la caméra du téléphone. */
@@ -194,6 +209,7 @@ export class Relais extends EventTarget {
     clearInterval(this._minuterie);
     clearInterval(this._filet);
     this.etat = 'arrete';
+    this.suivi?.desactiver('relais arrêté');
     this.emetteur?.fermer();
     this.session.fermer();
     this._signaler('Relais arrêté.');
