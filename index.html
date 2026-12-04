@@ -148,7 +148,24 @@
           <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
           <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
           <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
+          <button type="button" id="video-profil" class="texte" title="Profil : Fluide (720p, 60 i/s) ou Net (1080p, 30 i/s)" aria-label="Profil de vidéo">Fluide</button>
+          <button type="button" id="video-torche" title="Lampe torche du téléphone (si la caméra la propose)" aria-label="Lampe torche" hidden>🔦</button>
+          <button type="button" id="video-mise" class="texte" title="Mise au point : continue, ou verrouillée sur place" aria-label="Mise au point" hidden>AF</button>
           <button type="button" id="video-miroir" title="Image en miroir" aria-label="Miroir">⇋</button>
+          <div class="video-reglages" id="video-zoom" hidden>
+            <button type="button" id="video-zoom-moins" title="Zoom arrière" aria-label="Zoom arrière">−</button>
+            <button type="button" class="texte" data-zoom="0.5" title="Zoom 0,5×" aria-label="Zoom 0,5 fois" hidden>0,5×</button>
+            <button type="button" class="texte" data-zoom="1" title="Zoom 1×" aria-label="Zoom 1 fois" hidden>1×</button>
+            <button type="button" class="texte" data-zoom="2" title="Zoom 2×" aria-label="Zoom 2 fois" hidden>2×</button>
+            <button type="button" class="texte" data-zoom="4" title="Zoom 4×" aria-label="Zoom 4 fois" hidden>4×</button>
+            <button type="button" id="video-zoom-plus" title="Zoom avant" aria-label="Zoom avant">+</button>
+            <span id="video-zoom-val">1×</span>
+          </div>
+          <div class="video-reglages" id="video-expo" hidden>
+            <button type="button" id="video-expo-moins" title="Exposition moins" aria-label="Exposition moins">−</button>
+            <span>☀ <span id="video-expo-val">0</span></span>
+            <button type="button" id="video-expo-plus" title="Exposition plus" aria-label="Exposition plus">+</button>
+          </div>
           <button type="button" id="video-fermer" title="Fermer la vidéo (carte plein écran)" aria-label="Fermer la vidéo">×</button>
         </div>
         <div class="carte-info" aria-live="off">

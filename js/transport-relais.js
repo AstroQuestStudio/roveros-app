@@ -6,7 +6,7 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
 
 export class TransportRelais extends Transport {
@@ -119,6 +119,12 @@ export class TransportRelais extends Transport {
   /** Demande au téléphone de passer à la caméra suivante (grand-angle, etc.). */
   changerCamera() { this.session.envoyer(Uint8Array.of(T_VIDEO, 2)); }
 
+  /** Réglages « pro » de la caméra du téléphone : bornés et ignorés côté téléphone si la caméra ne sait pas faire. */
+  reglerZoom(z) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.ZOOM, encoderZoom(z))); }
+  reglerTorche(on) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.TORCHE, on ? 1 : 0)); }
+  reglerMise(verrou) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.MISE, verrou ? 1 : 0)); }
+  reglerExposition(ev) { this.session.envoyer(Uint8Array.of(T_VIDEO, VIDEO.EXPOSITION, encoderExposition(ev))); }
+
   _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1, this.recepteur?.indiceRelais ?? 0)); }
 
   /** Dit « je suis là » au téléphone jusqu'à ce qu'il réponde (il peut arriver avant ou après nous). */
@@ -136,7 +142,11 @@ export class TransportRelais extends Transport {
 
   _depuisTelephone(trame) {
     this._derniereTrame = performance.now();
-    if (trame[0] === T_VIDEO_INFO) { this.dispatchEvent(new CustomEvent('videoinfo', { detail: new TextDecoder().decode(trame.subarray(1)) })); return; }
+    if (trame[0] === T_VIDEO_INFO) {
+      const info = lireInfoVideo(new TextDecoder().decode(trame.subarray(1)));
+      this.dispatchEvent(info.cam ? new CustomEvent('capacites', { detail: info.cam }) : new CustomEvent('videoinfo', { detail: info.texte }));
+      return;
+    }
     if (trame[0] === T_RELAIS) {
       this._vuTelephone = true;
       const e = trame[1];

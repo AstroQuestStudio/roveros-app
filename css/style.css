@@ -991,6 +991,12 @@ body.relais-leger #vue-pilotage .carte-zone, body.relais-leger .etat-bloc { visi
 .cran-rapide button.turbo.actif { background: #f97316; color: #fff; }
 .video-outils { display: flex; flex-wrap: wrap; gap: 8px; max-width: 250px; }
 .video-outils[hidden] { display: none; }
+/* boutons « texte » (profil, AF, zoom 2×…) et réglages sur une ligne pleine (zoom, exposition) */
+.video-outils button.texte { width: auto; min-width: 46px; padding: 0 12px; border-radius: 999px; font-size: 13px; }
+.video-outils button[aria-pressed="true"] { background: rgba(45,212,191,.9); color: #03201c; border-color: transparent; }
+.video-outils .video-reglages { display: flex; align-items: center; gap: 6px; flex-basis: 100%; flex-wrap: wrap; }
+.video-outils .video-reglages[hidden], .video-outils .video-reglages button[hidden] { display: none; }
+.video-outils .video-reglages span { font: 12px monospace; color: #fff; text-shadow: 0 0 3px #000; min-width: 44px; text-align: center; }
 .video-outils button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.6); color: #fff; font-size: 15px; line-height: 1; cursor: pointer; }
 .rangee-hud { display: flex; gap: 8px; pointer-events: none; }
 .rangee-hud > button { pointer-events: auto; }

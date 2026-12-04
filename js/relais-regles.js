@@ -14,6 +14,63 @@ export const T_VIDEO = 0xf2;
 export const T_VIDEO_INFO = 0xf3;
 export const ETAT_RELAIS = { ROVER_CONNECTE: 1, ROVER_ABSENT: 2, ARRET_SILENCE: 3 };
 
+// Sous-commandes vidéo « pro » (poste -> téléphone, T_VIDEO) : [6, zoom×10] [7, 0|1] torche, [8, 0|1] mise au point verrouillée,
+// [9, 2×EV+8] exposition (demi-pas). Le téléphone borne chaque valeur à ce que sa caméra sait faire.
+export const VIDEO = { ZOOM: 6, TORCHE: 7, MISE: 8, EXPOSITION: 9 };
+/** Zoom (facteur) -> octet : ×10, borné à 1…255 (0,5× = 5). */
+export function encoderZoom(z) { return Math.max(1, Math.min(255, Math.round((Number(z) || 1) * 10))); }
+export function decoderZoom(o) { return o / 10; }
+/** Exposition (EV, −2…+2 par demi-pas) -> octet 4…12 (8 = 0). */
+export function encoderExposition(ev) { return Math.max(0, Math.min(255, Math.round((Number(ev) || 0) * 2) + 8)); }
+export function decoderExposition(o) { return (o - 8) / 2; }
+
+/** Ramène `v` dans [min, max], arrondi au pas `step` si > 0 (0 = pas libre). */
+export function borner(v, { min, max, step = 0 } = {}) {
+  let x = Math.min(max, Math.max(min, v));
+  if (step > 0) x = Math.round((x - min) / step) * step + min;
+  return Math.min(max, Math.max(min, Number(x.toFixed(4))));
+}
+
+const paire = (p) => (p && Number.isFinite(p.min) && Number.isFinite(p.max) && p.max > p.min ? [p.min, p.max] : null);
+
+/** Capacités réelles de la caméra (MediaTrackCapabilities) -> JSON annoncé au poste : {"cam":{zoom,torch,ev,focus,nom}}. */
+export function capacitesCamera(caps = {}, nom = '') {
+  return {
+    cam: {
+      zoom: paire(caps.zoom),
+      torch: caps.torch === true,
+      ev: paire(caps.exposureCompensation),
+      focus: Array.isArray(caps.focusMode) && caps.focusMode.length > 0,
+      nom: String(nom).slice(0, 40), // seul le nom est tronqué, jamais le JSON
+    },
+  };
+}
+
+const normaliserPaire = (p) => (Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[1] > p[0] ? [p[0], p[1]] : null);
+
+/**
+ * Texte de T_VIDEO_INFO : ancien format (texte libre, « nom w×h ») ou JSON `{"cam":{…}}` (reconnu au premier caractère `{`).
+ * Renvoie { cam } pour le JSON valide, sinon { texte }.
+ */
+export function lireInfoVideo(texte) {
+  const t = String(texte ?? '');
+  if (t.startsWith('{')) {
+    try {
+      const o = JSON.parse(t);
+      if (o && typeof o.cam === 'object' && o.cam) {
+        const c = o.cam;
+        return { cam: { zoom: normaliserPaire(c.zoom), torch: c.torch === true, ev: normaliserPaire(c.ev), focus: c.focus === true, nom: typeof c.nom === 'string' ? c.nom.slice(0, 40) : '' } };
+      }
+    } catch { /* pas du JSON : on garde le texte */ }
+  }
+  return { texte: t };
+}
+
+/** Quelles commandes afficher pour une caméra donnée (aucune si le téléphone n'a rien annoncé). */
+export function commandesVideo(cam) {
+  return { zoom: !!cam?.zoom, torche: cam?.torch === true, mise: cam?.focus === true, expo: !!cam?.ev };
+}
+
 /** Commandes texte refusées à distance : la mise à jour du firmware (un faux pas peut rendre le rover inutilisable). */
 const TEXTES_INTERDITS = /^\s*(bootsel|maj)\b/i; // seuls la mise à jour du firmware est bloquée (sécurité : pas un sujet ici)
 

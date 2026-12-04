@@ -13,6 +13,7 @@
 //     décodage échoue.
 
 import { SessionMqtt } from './relais-mqtt.js';
+import { borner, capacitesCamera } from './relais-regles.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
 
 const COTE_LONG = 400; // JPEG de secours : grand côté de l'image
@@ -117,6 +118,10 @@ export class EmetteurVideo extends EventTarget {
     this._calmes = 0;
     this.cameras = [];
     this.indexCamera = -1; // -1 : caméra arrière par défaut
+    // réglages demandés par le poste, mémorisés : réappliqués à chaque ouverture de caméra, bornés à ses capacités
+    this.zoom = null; this.torche = null; this.verrou = null; this.exposition = null;
+    this._cap = null; // JSON des capacités de la caméra en service (annoncé au poste)
+    this._voulu = null; this._enCours = null; this._refaire = false; this._ouverture = null;
   }
 
   _noter(t) { this.dispatchEvent(new CustomEvent('journal', { detail: t })); }
@@ -144,6 +149,7 @@ export class EmetteurVideo extends EventTarget {
       // un poste arrive : nouvelle image clé ; et si rien ne part depuis 2 s la caméra est figée (écran éteint, autre appli, piste
       // coupée) : on la redémarre, sinon le PC attend une vidéo qui ne viendra jamais
       if (this._fige(2000)) { this._noter('Aucune image depuis 2 s : redémarrage de la caméra…'); await this._redemarrer(); } else this._cleDemandee = true;
+      this._annoncer(); // un nouveau poste ne connaît pas encore les capacités de la caméra
       return;
     }
     this.actif = true;
@@ -168,7 +174,14 @@ export class EmetteurVideo extends EventTarget {
   }
 
   /** Ouvre la caméra choisie (par défaut l'arrière) et annonce son nom. En essai : un motif animé fait office de caméra. */
-  async _ouvrirCamera() {
+  /** Une seule ouverture de caméra à la fois (demande de cadence, changement de caméra et démarrage ne se chevauchent pas). */
+  _ouvrirCamera() {
+    const suite = (this._ouverture ?? Promise.resolve()).catch(() => {}).then(() => this._ouvrirCameraBrut());
+    this._ouverture = suite;
+    return suite;
+  }
+
+  async _ouvrirCameraBrut() {
     this._flux?.getTracks().forEach((p) => p.stop());
     if (FICTIVE) {
       const cv = document.createElement('canvas');
@@ -178,6 +191,7 @@ export class EmetteurVideo extends EventTarget {
       this._motifTimer = setInterval(() => this._motif(ctx, cv.width, cv.height), 1000 / this.fps);
       this._flux = cv.captureStream(this.fps);
       this._noter('Caméra fictive (essai).');
+      this._memoriserCapacites(this._flux.getVideoTracks()[0], 'caméra fictive');
       return;
     }
     const base = { width: { ideal: this.hauteur >= 1080 ? 1920 : 1280 }, height: { ideal: this.hauteur }, frameRate: { ideal: this.fps } };
@@ -197,6 +211,8 @@ export class EmetteurVideo extends EventTarget {
     const r = piste?.getSettings?.() ?? {};
     this._noter(`Caméra : ${nom} (${r.width ?? '?'}×${r.height ?? '?'} à ${Math.round(r.frameRate ?? 0)} i/s).`);
     this.dispatchEvent(new CustomEvent('info', { detail: `${nom} ${r.width ?? ''}×${r.height ?? ''}` }));
+    this._memoriserCapacites(piste, nom);
+    await this._appliquer();
     piste?.addEventListener('ended', () => { if (this.actif) { this._noter('La caméra a été coupée (autre application ?) : redémarrage…'); this._redemarrer(); } });
   }
 
@@ -280,22 +296,74 @@ export class EmetteurVideo extends EventTarget {
   }
 
   /** Le poste demande une cadence (30 ou 60 i/s) et/ou une taille (720 ou 1080) : on rouvre la caméra et l'encodeur. */
-  async reglerQualite({ fps = this.fps, hauteur = this.hauteur } = {}) {
-    const n = fps >= 60 ? 60 : 30;
-    const h = hauteur >= 1080 ? 1080 : 720;
-    if ((n === this.fps && h === this.hauteur) || !this.actif) return;
-    this.fps = n;
-    this.hauteur = h;
-    this.debit = debitDepart(h, n);
-    this._arreterEncodeur();
-    clearTimeout(this._minuterie);
-    try { await this._ouvrirCamera(); } catch (e) { this._noter(`Cadence impossible (${e?.name ?? e}).`); return; }
-    if (!(await this._lancerH264())) this._lancerJpeg();
+  reglerQualite({ fps, hauteur } = {}) {
+    const base = this._voulu ?? { fps: this.fps, hauteur: this.hauteur };
+    this._voulu = {
+      fps: fps === undefined ? base.fps : (fps >= 60 ? 60 : 30),
+      hauteur: hauteur === undefined ? base.hauteur : (hauteur >= 1080 ? 1080 : 720),
+    };
+    // un profil envoie cadence et taille d'un coup : une seule réouverture, après 150 ms (les demandes suivantes sont fondues)
+    if (this._enCours) { this._refaire = true; return this._enCours; }
+    this._enCours = new Promise((r) => setTimeout(r, 150)).then(() => this._boucleQualite());
+    return this._enCours;
+  }
+
+  async _boucleQualite() {
+    try {
+      do {
+        this._refaire = false;
+        const { fps, hauteur } = this._voulu;
+        if (!this.actif || (fps === this.fps && hauteur === this.hauteur)) continue;
+        this.fps = fps;
+        this.hauteur = hauteur;
+        this.debit = debitDepart(hauteur, fps);
+        this._arreterEncodeur();
+        clearTimeout(this._minuterie);
+        try { await this._ouvrirCamera(); } catch (e) { this._noter(`Cadence impossible (${e?.name ?? e}).`); continue; }
+        if (!(await this._lancerH264())) this._lancerJpeg();
+      } while (this._refaire);
+    } catch (e) { this._noter(`Réglage vidéo impossible (${e?.name ?? e}).`); } finally { this._enCours = null; }
   }
 
   reglerFps(fps) { return this.reglerQualite({ fps }); }
 
   forcerCle() { this._cleDemandee = true; }
+
+  /** Zoom demandé par le poste (facteur, 1 = sans zoom) : mémorisé, appliqué si la caméra le permet. Ne lève jamais d'erreur. */
+  async reglerZoom(z) { this.zoom = Number.isFinite(z) ? z : null; await this._appliquer(['zoom']); }
+  async reglerTorche(on) { this.torche = on === true; await this._appliquer(['torche']); }
+  async reglerMise(verrou) { this.verrou = verrou === true; await this._appliquer(['mise']); }
+  async reglerExposition(ev) { this.exposition = Number.isFinite(ev) ? ev : null; await this._appliquer(['exposition']); }
+
+  /** Applique les réglages mémorisés à la piste en service, bornés à ses capacités ; un refus n'en bloque pas un autre. */
+  async _appliquer(cles = ['zoom', 'torche', 'mise', 'exposition']) {
+    const piste = this._flux?.getVideoTracks?.()[0];
+    if (!piste || typeof piste.applyConstraints !== 'function') return;
+    let caps = {};
+    try { caps = piste.getCapabilities?.() ?? {}; } catch { caps = {}; }
+    const essais = [];
+    if (cles.includes('zoom') && this.zoom !== null && caps.zoom) essais.push(['zoom', { zoom: borner(this.zoom, caps.zoom) }]);
+    if (cles.includes('torche') && this.torche !== null && caps.torch) essais.push(['torche', { torch: this.torche }]);
+    if (cles.includes('mise') && this.verrou !== null && Array.isArray(caps.focusMode)) {
+      const mode = this.verrou ? 'single-shot' : 'continuous';
+      if (caps.focusMode.includes(mode)) essais.push(['mise au point', { focusMode: mode }]);
+    }
+    if (cles.includes('exposition') && this.exposition !== null && caps.exposureCompensation) essais.push(['exposition', { exposureCompensation: borner(this.exposition, caps.exposureCompensation) }]);
+    for (const [nom, c] of essais) {
+      try { await piste.applyConstraints({ advanced: [c] }); } catch (e) { this._noter(`Réglage ${nom} refusé par la caméra (${e?.name ?? e}).`); }
+    }
+  }
+
+  /** Capacités réelles de la caméra : journalisées sur le téléphone et annoncées au poste (événement « capacites »). */
+  _memoriserCapacites(piste, nom) {
+    let caps = {};
+    try { caps = piste?.getCapabilities?.() ?? {}; } catch { caps = {}; }
+    this._cap = JSON.stringify(capacitesCamera(caps, nom));
+    this._noter(`Capacités caméra : ${this._cap}`);
+    this._annoncer();
+  }
+
+  _annoncer() { if (this._cap) this.dispatchEvent(new CustomEvent('capacites', { detail: this._cap })); }
 
   // ---------------- JPEG de secours ----------------
 

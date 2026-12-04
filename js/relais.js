@@ -5,7 +5,7 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, ETAT_RELAIS, decoderZoom, decoderExposition } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 
@@ -121,13 +121,18 @@ export class Relais extends EventTarget {
 
   /** Trame T_VIDEO du PC : [1, relais] démarre, [0] arrête, [2] caméra suivante, [3] nouvelle image clé, [4, fps] cadence 30 ou 60, [5, 0|1] taille 720 ou 1080. */
   _commandeVideo(trame) {
-    const code = trame[1];
-    if (code === 1) this._video(true, trame[2] ?? 0);
+    const code = trame[1], o = trame[2];
+    const e = this.emetteur;
+    if (code === 1) this._video(true, o ?? 0);
     else if (code === 0) this._video(false);
-    else if (code === 2) this.emetteur?.suivante();
-    else if (code === 3) this.emetteur?.forcerCle();
-    else if (code === 4) this.emetteur?.reglerFps(trame[2] ?? 30);
-    else if (code === 5) this.emetteur?.reglerQualite({ hauteur: trame[2] === 1 ? 1080 : 720 });
+    else if (code === 2) e?.suivante();
+    else if (code === 3) e?.forcerCle();
+    else if (code === 4) e?.reglerFps(o ?? 30);
+    else if (code === 5) e?.reglerQualite({ hauteur: o === 1 ? 1080 : 720 });
+    else if (code === 6) e?.reglerZoom(decoderZoom(o ?? 10));
+    else if (code === 7) e?.reglerTorche(o === 1);
+    else if (code === 8) e?.reglerMise(o === 1);
+    else if (code === 9) e?.reglerExposition(decoderExposition(o ?? 8));
   }
 
   /** Le PC demande (ou n'a plus besoin de) la caméra du téléphone. */
@@ -138,6 +143,8 @@ export class Relais extends EventTarget {
         this.emetteur = new EmetteurVideo(this.code, indiceRelais);
         this.emetteur.addEventListener('journal', (ev) => this._signaler(ev.detail));
         this.emetteur.addEventListener('info', (ev) => this.session.envoyer(Uint8Array.from([T_VIDEO_INFO, ...new TextEncoder().encode(ev.detail).slice(0, 80)])));
+        // JSON des capacités : jamais tronqué (le nom l'est déjà à 40 caractères)
+        this.emetteur.addEventListener('capacites', (ev) => this.session.envoyer(Uint8Array.from([T_VIDEO_INFO, ...new TextEncoder().encode(ev.detail)])));
       }
       this.emetteur.demarrer();
     } else this.emetteur?.arreter();

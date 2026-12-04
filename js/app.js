@@ -2243,6 +2243,64 @@ $('#video-miroir').addEventListener('click', () => { stocker('video-miroir', reg
 $('#btn-video').addEventListener('click', () => basculerVideo($('#video-poste').hidden));
 $('#mr-video').addEventListener('click', () => { fermerMenusFlottants(); basculerVideo($('#video-poste').hidden); });
 
+// ---- réglages « pro » de la caméra du téléphone : seuls ceux que le téléphone annonce (événement « capacites ») s'affichent ----
+let camVideo = null; // { zoom:[min,max]|null, torch, ev:[min,max]|null, focus, nom }
+let zoomVoulu = 1, zoomEnvoi = 0, zoomTimer = 0, expoVoulue = 0, torcheOn = false, verrouOn = false;
+const fmtFacteur = (v) => `${String(+v.toFixed(1)).replace('.', ',')}×`;
+const essayer = (f) => { try { f(); } catch (e) { console.warn('Commande vidéo non envoyée', e); } };
+function majReglagesVideo() {
+  $('#video-torche').hidden = camVideo?.torch !== true;
+  $('#video-torche').setAttribute('aria-pressed', String(torcheOn));
+  $('#video-mise').hidden = camVideo?.focus !== true;
+  $('#video-mise').textContent = verrouOn ? 'Verr.' : 'AF';
+  $('#video-zoom').hidden = !camVideo?.zoom;
+  $('#video-expo').hidden = !camVideo?.ev;
+  const [min, max] = camVideo?.zoom ?? [1, 1];
+  for (const b of document.querySelectorAll('#video-zoom [data-zoom]')) { const z = Number(b.dataset.zoom); b.hidden = !(z >= min - 1e-6 && z <= max + 1e-6); }
+  $('#video-zoom-val').textContent = fmtFacteur(zoomVoulu);
+  $('#video-expo-val').textContent = (expoVoulue > 0 ? '+' : '') + String(expoVoulue).replace('.', ',');
+}
+/** Zoom : au plus 10 envois par seconde, le dernier réglage l'emporte. */
+function regleZoom(z) {
+  const [min, max] = camVideo?.zoom ?? [1, 1];
+  zoomVoulu = Math.min(max, Math.max(min, z));
+  $('#video-zoom-val').textContent = fmtFacteur(zoomVoulu);
+  const attente = 100 - (performance.now() - zoomEnvoi);
+  if (attente <= 0) envoiZoom();
+  else if (!zoomTimer) zoomTimer = setTimeout(() => { zoomTimer = 0; envoiZoom(); }, attente);
+}
+function envoiZoom() { zoomEnvoi = performance.now(); essayer(() => S.transport?.reglerZoom?.(zoomVoulu)); }
+$('#video-poste').addEventListener('wheel', (ev) => {
+  if (!camVideo?.zoom) return;
+  ev.preventDefault();
+  regleZoom(zoomVoulu * Math.exp(-Math.max(-120, Math.min(120, ev.deltaY)) * 0.0015)); // léger : environ 15 % par cran
+}, { passive: false });
+$('#video-zoom-moins').addEventListener('click', () => regleZoom(zoomVoulu / 1.25));
+$('#video-zoom-plus').addEventListener('click', () => regleZoom(zoomVoulu * 1.25));
+for (const b of document.querySelectorAll('#video-zoom [data-zoom]')) b.addEventListener('click', () => regleZoom(Number(b.dataset.zoom)));
+function regleExpo(d) {
+  const [min, max] = camVideo?.ev ?? [0, 0];
+  expoVoulue = Math.min(max, Math.max(min, Math.round((expoVoulue + d) * 2) / 2));
+  majReglagesVideo();
+  essayer(() => S.transport?.reglerExposition?.(expoVoulue));
+}
+$('#video-expo-moins').addEventListener('click', () => regleExpo(-0.5));
+$('#video-expo-plus').addEventListener('click', () => regleExpo(0.5));
+$('#video-torche').addEventListener('click', () => { torcheOn = !torcheOn; majReglagesVideo(); essayer(() => S.transport?.reglerTorche?.(torcheOn)); });
+$('#video-mise').addEventListener('click', () => { verrouOn = !verrouOn; majReglagesVideo(); essayer(() => S.transport?.reglerMise?.(verrouOn)); });
+// Profil : cadence et taille d'un coup (le téléphone ne rouvre la caméra qu'une fois)
+const PROFILS_VIDEO = [{ nom: 'Fluide', hauteur: 720, fps: 60 }, { nom: 'Net', hauteur: 1080, fps: 30 }];
+let profilVideo = 0;
+$('#video-profil').addEventListener('click', () => {
+  profilVideo = (profilVideo + 1) % PROFILS_VIDEO.length;
+  const p = PROFILS_VIDEO[profilVideo];
+  $('#video-profil').textContent = p.nom;
+  hauteurVideo = p.hauteur; fpsVideo = p.fps;
+  $('#video-hd').textContent = hauteurVideo >= 1080 ? '720' : 'HD';
+  $('#video-fps').textContent = fpsVideo >= 60 ? '30' : '60';
+  essayer(() => { S.transport?.reglerFps?.(fpsVideo); S.transport?.reglerTaille?.(hauteurVideo); });
+});
+
 $('#rl-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 $('#ps-code').value = lire('relais-code') ?? CODE_PAR_DEFAUT;
 
@@ -2278,6 +2336,12 @@ function connecterPoste() {
   transportPoste?.deconnecter();
   transportPoste = t;
   t.addEventListener('videoinfo', (ev) => { infoCamera = ev.detail; });
+  t.addEventListener('capacites', (ev) => {
+    camVideo = ev.detail;
+    if (camVideo.zoom) zoomVoulu = Math.min(camVideo.zoom[1], Math.max(camVideo.zoom[0], zoomVoulu));
+    if (camVideo.ev) expoVoulue = Math.min(camVideo.ev[1], Math.max(camVideo.ev[0], expoVoulue));
+    majReglagesVideo();
+  });
   t.addEventListener('etat', (ev) => {
     const d = ev.detail;
     noterRelais('ps', d.message);
