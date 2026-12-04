@@ -229,7 +229,7 @@ test('prise de parole : couper pendant la parole rend le micro au repos', () => 
 test('trames de son : jouer (avec ou sans « en plus »), arrêter, volume ; identifiant borné à 24 octets', () => {
   assert.equal(T_SON, 0xf5);
   assert.deepEqual(decoderSon(encoderSonJouer('sirene')), { action: 'jouer', id: 'sirene', enPlus: false });
-  assert.deepEqual(decoderSon(encoderSonJouer('bip-r2', true)), { action: 'jouer', id: 'bip-r2', enPlus: true });
+  assert.deepEqual(decoderSon(encoderSonJouer('banane', true)), { action: 'jouer', id: 'banane', enPlus: true });
   assert.deepEqual(decoderSon(encoderSonArreter()), { action: 'arreter' });
   const v = decoderSon(encoderSonVolume(0.5));
   assert.equal(v.action, 'volume');

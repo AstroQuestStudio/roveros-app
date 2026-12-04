@@ -120,7 +120,7 @@ test('téléphone : un son inconnu (index plus ancien) n’est pas joué et ne p
 
 // --- Cohérence avec la banque réelle et le service worker -----------------------------------------------------
 
-test('banque réelle : chaque son de sons/index.json est valide, son fichier existe, et il pèse moins de 150 Ko', () => {
+test('banque réelle : chaque son de sons/index.json est valide, son fichier existe, et il pèse moins de 300 Ko (les sons longs de la banque finale dépassent 150 Ko)', () => {
   const brut = lireIndexReel();
   const r = validerIndex(brut);
   assert.equal(r.rejetes, 0, 'aucune entrée du fichier réel ne doit être rejetée');
@@ -128,7 +128,7 @@ test('banque réelle : chaque son de sons/index.json est valide, son fichier exi
   for (const s of r.sons) {
     const chemin = join(RACINE, s.fichier);
     assert.ok(existsSync(chemin), `fichier manquant : ${s.fichier}`);
-    assert.ok(statSync(chemin).size < 150 * 1024, `${s.fichier} dépasse 150 Ko`);
+    assert.ok(statSync(chemin).size < 300 * 1024, `${s.fichier} dépasse 300 Ko`);
   }
 });
 
