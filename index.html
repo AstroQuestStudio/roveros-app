@@ -159,13 +159,7 @@
         <button type="button" data-v="1">Max</button>
         <button type="button" data-v="1.2" class="turbo">Turbo</button>
       </div>
-        <div class="video-outils" id="video-outils" hidden>
-          <button type="button" id="video-orient" title="Portrait / paysage : tourne l'image de 90°" aria-label="Portrait ou paysage">↔</button>
-          <button type="button" id="video-hd" title="Qualité : 720p ou 1080p" aria-label="Qualité">HD</button>
-          <button type="button" id="video-cadre" title="Plein cadre (remplit l'écran, rogne les bords) ou image entière" aria-label="Plein cadre">⛶</button>
-          <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
-          <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
-          <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
+      <div class="video-outils outils-voix" id="outils-voix" role="group" aria-label="Voix et sons du rover">
           <button type="button" id="btn-parler" class="parler-impossible" aria-disabled="true" title="Parler dans le haut-parleur du rover : maintenez le bouton (ou la touche M)" aria-label="Parler">🎤</button>
           <button type="button" id="btn-ecouter" aria-pressed="false" aria-disabled="true" title="Écouter le micro du téléphone relais" aria-label="Écouter le rover">👂</button>
           <button type="button" id="btn-sons" aria-pressed="false" aria-controls="panneau-sons" title="Sons du rover : tir, banque de sons (touches 1 à 9, Échap coupe tout)" aria-label="Sons du rover">🔊</button>
@@ -173,6 +167,14 @@
           <span class="micro-niveau" id="micro-niveau" aria-hidden="true"><span id="micro-niveau-barre"></span></span>
           <span class="micro-etat" id="micro-etat" role="status"></span>
           <p class="note voix-stats" id="voix-stats" aria-live="off" title="Mesure de la voix, rafraîchie chaque seconde pendant l'émission ou l'écoute"></p>
+      </div>
+        <div class="video-outils" id="video-outils" hidden>
+          <button type="button" id="video-orient" title="Portrait / paysage : tourne l'image de 90°" aria-label="Portrait ou paysage">↔</button>
+          <button type="button" id="video-hd" title="Qualité : 720p ou 1080p" aria-label="Qualité">HD</button>
+          <button type="button" id="video-cadre" title="Plein cadre (remplit l'écran, rogne les bords) ou image entière" aria-label="Plein cadre">⛶</button>
+          <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
+          <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
+          <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
           <button type="button" id="video-profil" class="texte" title="Profil : Fluide (720p, 60 i/s) ou Net (1080p, 30 i/s)" aria-label="Profil de vidéo">Fluide</button>
           <button type="button" id="video-torche" title="Lampe torche du téléphone (si la caméra la propose)" aria-label="Lampe torche" hidden>🔦</button>
           <button type="button" id="video-mise" class="texte" title="Mise au point : continue, ou verrouillée sur place" aria-label="Mise au point" hidden>AF</button>

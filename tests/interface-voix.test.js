@@ -29,11 +29,11 @@ test('colonne vidéo : bouton HUD retiré, #hud-video conservé', () => {
   assert.ok(balise('hud-video'), '#hud-video doit rester');
 });
 
-test('colonne vidéo : 🎤 👂 🔊 🌙 sans texte, dans #video-outils', () => {
-  const colonne = html.slice(html.indexOf('id="video-outils"'), html.indexOf('id="video-fermer"'));
+test('colonne voix : 🎤 👂 🔊 🌙 sans texte, dans #outils-voix (visible sans caméra)', () => {
+  const colonne = html.slice(html.indexOf('id="outils-voix"'), html.indexOf('id="video-fermer"'));
   for (const id of ['btn-parler', 'btn-ecouter', 'btn-sons', 'btn-ecran-tel']) {
     assert.ok(balise(id), `#${id} absent`);
-    assert.ok(colonne.includes(`id="${id}"`), `#${id} hors de #video-outils`);
+    assert.ok(colonne.includes(`id="${id}"`), `#${id} hors de #outils-voix`);
   }
   assert.ok(html.includes('>🎤</button>'), '🎤 sans texte');
   assert.ok(html.includes('>👂</button>'), '👂 sans texte');
