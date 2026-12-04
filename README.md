@@ -45,6 +45,10 @@ Le WebSocket depuis une page en `https` n'accepte que `ws://localhost` ou `wss:/
 - **Clavier (PC)** : flèches ou ZQSD pour avancer (deux touches = diagonale Mecanum), A et E pour tourner. **Pavé numérique** : 8/2 avant/arrière, 4/6 gauche/droite, 7/9 tourner (verrouillage numérique allumé ou non), 5 ou Espace pour Stop, Échap pour l'arrêt d'urgence. Le rover s'arrête aussi si la fenêtre perd le focus ou passe en arrière-plan.
 - Réglages de confort : mode gaucher, vibrations, écran qui reste allumé, disposition télécommande ou carte, plein écran.
 
+## Démo JPO
+
+Onglet **Modes** → **Lancer la démo JPO** : le rover enchaîne tout seul une présentation (bonjour, exploration de la salle, retour à la base, « je te suis », remerciements). Un bandeau grand format affiche l'étape, la barre de progression et le temps restant, avec Pause, Étape suivante et Arrêter. Entre deux étapes, le rover reçoit toujours « mode arret » et marque une pause de 1,5 s. La démo s'arrête seule si la liaison tombe, si la tension passe sous 5,6 V pendant plus de 2 s, ou sur arrêt d'urgence. Une étape dont le mode n'est pas annoncé par le rover est sautée. Le mode public masque la navigation et les réglages pendant la démo. Les étapes sont dans `js/demo-jpo.js` (`ETAPES_DEFAUT`).
+
 ## Lancer en local
 
 ```sh

@@ -1003,3 +1003,30 @@ body.relais-leger #vue-pilotage .carte-zone, body.relais-leger .etat-bloc { visi
 .btn-camera { border-color: #60a5fa; }
 .btn-camera[data-etat="off"] { border-color: #6b7280; opacity: .75; }
 .bouclier-secu[data-etat="inconnu"] { border-color: #9ca3af; } .bouclier-secu[data-etat="inconnu"] small { background: #6b7280; }
+
+/* ================= Démo JPO : bandeau grand format (lisible de loin) et mode public ================= */
+
+.jpo-bandeau {
+  position: absolute; z-index: 55; top: var(--haut); left: calc(var(--menu-off) + 10px); right: 10px;
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 18px;
+  border-radius: 14px; border: 1px solid var(--vitre-bord); background: var(--s2); color: var(--t1);
+  max-height: 60vh; overflow: auto;
+}
+.jpo-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.jpo-etape { font-size: 15px; color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.jpo-temps { font-size: clamp(20px, 3vw, 30px); color: var(--t2); }
+.jpo-titre { margin: 0; font-size: clamp(28px, 4.6vw, 52px); line-height: 1.1; font-weight: 700; }
+.jpo-annonce { margin: 0; font-size: clamp(17px, 2.4vw, 26px); line-height: 1.35; color: var(--t2); }
+.jpo-barre { height: 10px; border-radius: 999px; background: var(--s3); overflow: hidden; }
+.jpo-barre-fill { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 0.25s linear; }
+.jpo-boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.jpo-boutons .bouton { min-height: 48px; font-size: 16px; }
+@media (max-height: 520px) {
+  .jpo-bandeau { padding: 8px 12px; gap: 4px; }
+  .jpo-annonce { display: none; }
+  .jpo-titre { font-size: 22px; }
+  .jpo-boutons .bouton { min-height: 40px; }
+}
+body.jpo-public .onglets,
+body.jpo-public .menu-lateral,
+body.jpo-public #console { display: none !important; }
