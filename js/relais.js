@@ -9,7 +9,7 @@ import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDE
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
-import { SortieAudio, EmissionMicro, LectureVoix, SemiDuplex, opusDisponible, CODEC, demanderMicro, messageErreurMicro, lireVolumeVoix, ecrireVolumeVoix } from './micro-pc.js';
+import { SortieAudio, EmissionMicro, LectureVoix, SemiDuplex, opusDisponible, CODEC, demanderMicro, messageErreurMicro, lireVolumeVoix, ecrireVolumeVoix, VOLUME_SONS_DEFAUT } from './micro-pc.js';
 
 // Stockage local (préférences du téléphone) : peut être indisponible (navigation privée, données bloquées).
 function stockage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
@@ -243,7 +243,11 @@ export class Relais extends EventTarget {
 
   /** Son du téléphone : contexte audio créé ou repris (il faut un geste de l'utilisateur), volume mémorisé, banque de sons préchargée. */
   _preparerSon() {
-    if (!this._volumeLu) { this._volumeLu = true; this.sortie.reglerVolume(lireVolumeVoix(stockage())); }
+    if (!this._volumeLu) { // volumes de départ : sons comme avant (0,8), voix mémorisée (1 par défaut)
+      this._volumeLu = true;
+      this.sortie.reglerVolume(VOLUME_SONS_DEFAUT);
+      this.sortie.reglerVolumeVoix(lireVolumeVoix(stockage()));
+    }
     const ctx = this.sortie.assurer();
     if (ctx && !this._sonPret) {
       this._sonPret = true;
@@ -262,9 +266,6 @@ export class Relais extends EventTarget {
 
   /** Premier toucher de l'écran : reprend le son si le navigateur l'avait suspendu. */
   toucheEcran() { this._preparerSon(); }
-
-  /** Volume du téléphone (0…1), mémorisé ; 0,8 par défaut. */
-  reglerVolume(v) { this.sortie.reglerVolume(v); ecrireVolumeVoix(stockage(), v); }
 
   /** Permission du micro du téléphone, demandée au lancement. Le micro lui-même ne s'ouvre que sur ordre du PC. */
   async _demanderMicroTel() {
@@ -314,8 +315,11 @@ export class Relais extends EventTarget {
     }
   }
 
-  /** Volume du téléphone (0…1) : plafond, le PC ne peut que le baisser. */
+  /** Volume des sons du téléphone (0…1), curseur « Volume des sons ». Ne touche pas à la voix. Non mémorisé (comme avant). */
   reglerVolume(v) { this.sortie.reglerVolume(v); }
+
+  /** Volume de la voix du PC (0…1), curseur « Volume de la voix » : seul le bus voix bouge ; mémorisé sous roveros.voix.volume. */
+  reglerVolumeVoix(v) { this.sortie.reglerVolumeVoix(v); ecrireVolumeVoix(stockage(), v); }
 
   /** Écran caché (téléphone verrouillé, autre application) : le micro du téléphone se coupe, par précaution. */
   surVisibilite(cachee) { if (cachee && this.micOn) this.reglerMicro(false); }
@@ -344,7 +348,8 @@ export class Relais extends EventTarget {
     await this._opusPret;
     this._preparerSon();
     if (this.sessionAudio !== session) return; // fermée entre-temps
-    this.voix = new LectureVoix({ sortie: this.sortie, opus: this.opusOk, semiDuplex: this.semi });
+    // La voix a son propre bus (gain ×1,5 et limiteur) : le volume des sons ne la touche pas, et inversement
+    this.voix = new LectureVoix({ sortie: this.sortie, opus: this.opusOk, semiDuplex: this.semi, destination: this.sortie.busVoix() });
     await this.voix.demarrer();
     session.addEventListener('trame', (ev) => { if (this.haut) this.voix?.recevoir(ev.detail); });
     session.addEventListener('ouvert', () => this._etatAudio());

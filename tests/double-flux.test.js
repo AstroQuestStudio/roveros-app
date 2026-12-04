@@ -123,7 +123,7 @@ function stockageFaux({ casse = false, valeur = null } = {}) {
 
 test('volume de la voix : 0,8 par défaut, mémorisé, tolérant au stockage bloqué', () => {
   assert.equal(lireVolumeVoix(stockageFaux()), VOLUME_VOIX_DEFAUT);
-  assert.equal(VOLUME_VOIX_DEFAUT, 0.8);
+  assert.equal(VOLUME_VOIX_DEFAUT, 1); // voix à 1,0 par défaut (avant : 0,8, partagé avec les sons)
   const s = stockageFaux();
   assert.equal(ecrireVolumeVoix(s, 0.5), true);
   assert.equal(lireVolumeVoix(s), 0.5);

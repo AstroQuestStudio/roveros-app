@@ -265,6 +265,7 @@
           <label class="sons-reglage">Volume <input type="range" id="sons-volume" min="0" max="100" value="100"></label>
           <label class="sons-reglage"><input type="checkbox" id="parole-bascule"> Parler : un clic pour commencer, un clic pour arrêter (sinon, maintenir 🎤)</label>
           <label class="sons-reglage">Sensibilité du micro <input type="range" id="micro-sensibilite" min="1" max="8" step="0.5" value="3"> <span class="note">(gain d'entrée du micro du PC, 1 à 8 ; 3 par défaut)</span></label>
+          <label class="sons-reglage">Micro du PC <select id="micro-peripherique" aria-describedby="micro-peripherique-note"><option value="">Micro par défaut du système</option></select> <span class="note" id="micro-peripherique-note">(choix mémorisé ; les noms apparaissent après l'autorisation du micro)</span></label>
           <button type="button" class="bouton" id="sons-arreter">Tout arrêter (Échap)</button>
           <p class="sons-en-lecture" id="sons-en-lecture" aria-live="polite"></p>
         </div>
@@ -767,7 +768,8 @@
     <p class="statut-relais" id="rl-suivi-etat" role="status"></p>
     <div class="rl-audio" id="rl-audio">
       <p class="rl-banniere rl-son" id="rl-son" hidden role="status">Touchez l'écran pour activer le son</p>
-      <label class="rl-reglage">Volume <input type="range" id="rl-volume" min="0" max="100" value="100"></label>
+      <label class="rl-reglage">Volume de la voix <input type="range" id="rl-volume-voix" min="0" max="100" value="100"></label>
+      <label class="rl-reglage">Volume des sons <input type="range" id="rl-volume" min="0" max="100" value="80"></label>
       <p class="rl-banniere" id="rl-banniere" hidden role="status">Micro actif : le PC écoute en direct ce qui se dit ici. Rien n'est enregistré.</p>
       <p class="note" id="rl-micro-note">Prévenez les visiteurs qu'ils sont entendus quand le micro est actif.</p>
       <div class="rl-ecran">

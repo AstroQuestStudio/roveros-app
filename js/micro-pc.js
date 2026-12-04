@@ -490,7 +490,7 @@ export function debitKbps(octetsAvant, octetsApres, dureeS) {
  * Lignes lisibles pour le panneau du PC. `emis` : ce que le PC envoie ({ codec, trameMs, kbps, relais }) ; `recu` : ce que le PC
  * reçoit du téléphone ({ codec, recus, pertes, retards, tamponMs }) ; `tel` : ce que le téléphone rapporte de sa propre réception.
  */
-export function resumeQualite({ emis, recu, tel } = {}) {
+export function resumeQualite({ emis, recu, tel, voir } = {}) {
   const lignes = [];
   if (emis) {
     lignes.push(`Émis : ${NOM_CODEC[emis.codec] ?? '?'}, paquets de ${emis.trameMs} ms (${Math.round(1000 / emis.trameMs)} msg/s), `
@@ -504,7 +504,51 @@ export function resumeQualite({ emis, recu, tel } = {}) {
     lignes.push(`Reçu du téléphone : ${recu.recus} paquets, ${recu.pertes} perdus (${pourcentPertes(recu.pertes, recu.recus)} %), `
       + `${recu.retards} en retard, tampon ${recu.tamponMs} ms, codec ${NOM_CODEC[recu.codec] ?? '—'}`);
   }
+  if (voir) { // compteurs « voir 0 » : ajoutés seulement quand ils sont fournis
+    const n = (v) => (v === null || v === undefined ? 'n.d.' : String(v));
+    const crete = voir.crete === null || voir.crete === undefined ? 'n.d.' : `${Math.round(voir.crete)} dBFS`;
+    lignes.push(`Voir : capture ${n(voir.capturees)} éch/s (crête ${crete}) · encodé ${n(voir.encodes)}/s · `
+      + `envoyé ${n(voir.envoyes)}/s · téléphone reçoit ${n(voir.telRecus)}/s`);
+    if (voir.diagnostic) lignes.push(`Diagnostic : ${voir.diagnostic}`);
+  }
   return lignes;
+}
+
+/** Libellés des états de piste du micro (EmissionMicro.etatPiste). */
+const LIBELLE_PISTE = { muette: 'piste muette', desactivee: 'piste désactivée', arretee: 'piste arrêtée', absente: 'aucune piste de micro' };
+
+/**
+ * Diagnostic du « voir 0 » (pur). Désigne le PREMIER maillon en panne, de l'amont vers l'aval : audio du PC, micro, capture,
+ * encodage, envoi, puis réception par le téléphone. Une valeur null = non mesurée (ignorée) ; `telRecus` null = relevé du téléphone
+ * absent (n.d.). Le téléphone est accusé seulement après `telZeros` relevés consécutifs à 0 (son relevé a une seconde de retard).
+ * Renvoie { maillon, texte }.
+ */
+export function diagnosticVoix({
+  parle = false, contexte = null, piste = null, capturees = null, crete = null, encodes = null, envoyes = null,
+  bloques = 0, raisonsEnvoi = [], telRecus = null, telZeros = 0, hautParleurCoupe = false,
+} = {}) {
+  if (!parle) return { maillon: 'repos', texte: 'au repos : maintenez 🎤 pour parler' };
+  if (contexte && contexte !== 'running') {
+    return { maillon: 'audio', texte: contexte === 'suspended' ? "audio du PC suspendu : cliquez sur 🎤 pour le reprendre" : `audio du PC indisponible (${contexte})` };
+  }
+  if (piste && piste !== 'live') return { maillon: 'micro', texte: `micro : ${LIBELLE_PISTE[piste] ?? piste}, vérifiez le périphérique choisi` };
+  if (capturees === 0) return { maillon: 'capture', texte: 'capture 0 : le micro ne fournit aucun échantillon' };
+  if (encodes === 0 && bloques > 0) {
+    const cause = raisonsEnvoi.length ? raisonsEnvoi.join(', ') : 'envoi non permis';
+    return { maillon: 'envoi', texte: `envoi 0 : paquets non émis (${cause})` };
+  }
+  if (encodes === 0) return { maillon: 'encodage', texte: "encodage 0 : l'audio arrive mais rien n'est encodé" };
+  if (envoyes === 0) {
+    const cause = raisonsEnvoi.length ? raisonsEnvoi.join(', ') : "file d'envoi saturée ou aucun relais ouvert";
+    return { maillon: 'envoi', texte: `envoi 0 : rien ne part vers le relais (${cause})` };
+  }
+  if (telRecus === null) return { maillon: 'inconnu', texte: 'le PC envoie ; réception par le téléphone : n.d. (pas de relevé)' };
+  if (telRecus === 0) {
+    if (telZeros < 2) return { maillon: 'telephone?', texte: 'réception par le téléphone : à confirmer (relevé en retard d’une seconde)' };
+    const cause = hautParleurCoupe ? ' : haut-parleur du rover coupé sur le téléphone' : '';
+    return { maillon: 'telephone', texte: `téléphone ne reçoit pas${cause}` };
+  }
+  return { maillon: 'ok', texte: 'tout circule : capture, encodage, envoi et réception' };
 }
 
 // ============================================================================
@@ -515,7 +559,7 @@ export function resumeQualite({ emis, recu, tel } = {}) {
  * État du bouton « Parler » et sa raison (au survol et dans le toast). 'parle' = rouge, 'pret' = vert,
  * 'impossible' = grisé. Ordre des causes : liaison, urgence, micro du PC, téléphone (voie puis annonce), enfin prêt.
  */
-export function etatBoutonParler({ liaison = false, urgence = false, telPret = false, voieOuverte = false, micro = 'inconnu', micErreur = '', parle = false, codec = null } = {}) {
+export function etatBoutonParler({ liaison = false, urgence = false, telPret = false, voieOuverte = false, micro = 'inconnu', micErreur = '', parle = false, codec = null, audio = 'running' } = {}) {
   if (parle) return { etat: 'parle', raison: 'en train de parler : relâchez pour arrêter' };
   if (!liaison) return { etat: 'impossible', raison: 'pas de liaison avec le téléphone relais' };
   if (urgence) return { etat: 'impossible', raison: "arrêt d'urgence actif" };
@@ -525,6 +569,7 @@ export function etatBoutonParler({ liaison = false, urgence = false, telPret = f
   if (!voieOuverte) return { etat: 'impossible', raison: 'voie audio en cours d’ouverture' };
   if (!telPret) return { etat: 'impossible', raison: 'le téléphone n’a pas encore ouvert sa voie audio' };
   if (micro === 'inconnu') return { etat: 'pret', raison: 'cliquez une fois pour autoriser le micro du PC' };
+  if (audio === 'suspended') return { etat: 'pret', raison: "cliquez sur 🎤 pour activer l'audio du PC" };
   const info = codec === CODEC.ULAW16 ? 'µ-law 8 bits (ancien téléphone)' : (NOM_CODEC[codec] ?? 'codec non négocié');
   return { etat: 'pret', raison: `prêt : ${info}` };
 }
@@ -550,10 +595,17 @@ export function toucheEditable(el) {
 }
 
 export const CLE_VOLUME_VOIX = 'roveros.voix.volume';
-export const VOLUME_VOIX_DEFAUT = 0.8;
+export const VOLUME_VOIX_DEFAUT = 1;
+export const GAIN_LECTURE_VOIX = 1.5; // la voix du PC est jouée à ×1,5 avant le limiteur (qui empêche la saturation)
 export const CLE_MODE_PAROLE = 'roveros.voix.mode';
+export const VOLUME_SONS_DEFAUT = 0.8; // volume de la banque de sons du téléphone (ce qu'il jouait avant la séparation)
 
-/** Volume de la voix du PC sur le téléphone (0…1), mémorisé ; 0,8 par défaut. Tolérant au stockage (try/catch). */
+/** Gain de lecture de la voix pour un volume voix (0…1) : volume × ×1,5. */
+export function gainLectureVoix(volume) {
+  return GAIN_LECTURE_VOIX * Math.max(0, Math.min(1, Number(volume) || 0));
+}
+
+/** Volume de la voix du PC sur le téléphone (0…1), mémorisé ; 1 par défaut. Tolérant au stockage (try/catch). */
 export function lireVolumeVoix(stockage) {
   try {
     const brut = stockage?.getItem(CLE_VOLUME_VOIX);
@@ -775,7 +827,54 @@ export class RegulateurAudio {
 
 /** Contexte audio partagé (voix et sons). Créé ou repris dans un geste de l'utilisateur (autoplay). */
 export class SortieAudio {
-  constructor() { this.ctx = null; this.gain = null; this.volume = 1; }
+  constructor() {
+    this.ctx = null;
+    this.gain = null; // volume des sons (téléphone) et sortie commune du PC
+    this.volume = 1;
+    this.gainVoix = null; // bus de la voix (téléphone) : gain ×1,5 × volume voix, puis limiteur, vers la destination
+    this.limiteurVoix = null;
+    this.volumeVoix = VOLUME_VOIX_DEFAUT;
+  }
+
+  /** Reprend le contexte (geste de l'utilisateur) et attend l'état « running », au plus `delaiMs`. Renvoie l'état obtenu. */
+  async reprendre(delaiMs = 1500) {
+    const ctx = this.assurer();
+    if (!ctx) return 'absent';
+    if (ctx.state === 'running') return 'running';
+    let minuterie = null;
+    try {
+      await Promise.race([
+        ctx.resume(),
+        new Promise((_, rejet) => { minuterie = setTimeout(() => rejet(new Error('délai')), delaiMs); }),
+      ]);
+    } catch { /* le navigateur refuse ou tarde : l'état dit où l'on en est */ } finally { clearTimeout(minuterie); }
+    return ctx.state;
+  }
+
+  /** Bus de la voix (téléphone) : créé à la demande. Le volume voix ne touche pas au volume des sons (gain). */
+  busVoix() {
+    const ctx = this.assurer();
+    if (!ctx) return null;
+    if (!this.gainVoix) {
+      this.gainVoix = ctx.createGain();
+      this.limiteurVoix = ctx.createDynamicsCompressor();
+      this.limiteurVoix.threshold.value = -1; // au-delà de −1 dB, le limiteur serre : pas de saturation à ×1,5
+      this.limiteurVoix.knee.value = 0;
+      this.limiteurVoix.ratio.value = 20;
+      this.limiteurVoix.attack.value = 0.003;
+      this.limiteurVoix.release.value = 0.1;
+      this.gainVoix.connect(this.limiteurVoix);
+      this.limiteurVoix.connect(ctx.destination);
+      this.gainVoix.gain.value = gainLectureVoix(this.volumeVoix);
+    }
+    return this.gainVoix;
+  }
+
+  /** Volume de la voix (0…1) : seul le bus voix bouge. Prise en compte à la création du bus si elle n'existe pas encore. */
+  reglerVolumeVoix(v) {
+    this.volumeVoix = Math.max(0, Math.min(1, Number(v) || 0));
+    if (this.gainVoix) this.gainVoix.gain.value = gainLectureVoix(this.volumeVoix);
+  }
 
   /** À appeler dans un clic (interrupteur, bouton). Renvoie le contexte, ou null si l'API manque. */
   assurer() {
@@ -796,7 +895,10 @@ export class SortieAudio {
     if (this.gain) this.gain.gain.value = this.volume;
   }
 
-  fermer() { try { this.ctx?.close(); } catch { /* déjà fermé */ } this.ctx = null; this.gain = null; }
+  fermer() {
+    try { this.ctx?.close(); } catch { /* déjà fermé */ }
+    this.ctx = null; this.gain = null; this.gainVoix = null; this.limiteurVoix = null;
+  }
 }
 
 /** Opus disponible sur cet appareil (encodeur ET décodeur WebCodecs) ? */
@@ -819,20 +921,53 @@ export async function choisirConfigOpus() {
 }
 
 /** Contraintes du micro : traitement du signal du navigateur, mono, 48 kHz (souhaités). */
-export function contraintesMicro(complet = true) {
+export function contraintesMicro(complet = true, peripherique = '') {
   const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  return complet ? { ...base, channelCount: { ideal: 1 }, sampleRate: { ideal: FREQ_OPUS } } : base;
+  const c = complet ? { ...base, channelCount: { ideal: 1 }, sampleRate: { ideal: FREQ_OPUS } } : base;
+  return peripherique ? { ...c, deviceId: { exact: peripherique } } : c;
 }
 
-/** Ouvre le micro (contraintes complètes, puis repli si le matériel ne les tient pas). Lève une erreur nommée si refusé. */
-export async function demanderMicro() {
+/**
+ * Ouvre le micro (contraintes complètes, puis repli si le matériel ne les tient pas). `peripherique` : identifiant choisi sur le PC
+ * (vide = micro par défaut). Si ce micro n'est plus là, on retombe sur le micro par défaut. Lève une erreur nommée si refusé.
+ */
+export async function demanderMicro(peripherique = '') {
   if (!globalThis.navigator?.mediaDevices?.getUserMedia) throw new Error('micro indisponible dans ce navigateur');
+  const ouvrir = (c) => navigator.mediaDevices.getUserMedia({ audio: c });
   try {
-    return await navigator.mediaDevices.getUserMedia({ audio: contraintesMicro(true) });
+    return await ouvrir(contraintesMicro(true, peripherique));
   } catch (e) {
     if (e?.name !== 'OverconstrainedError') throw e;
-    return navigator.mediaDevices.getUserMedia({ audio: contraintesMicro(false) });
+    try {
+      return await ouvrir(contraintesMicro(false, peripherique));
+    } catch (e2) {
+      if (e2?.name !== 'OverconstrainedError' || !peripherique) throw e2;
+      return ouvrir(contraintesMicro(false, '')); // le micro choisi a disparu : micro par défaut
+    }
   }
+}
+
+/** Entrées audio disponibles : [{ id, nom }]. Les noms ne sont connus qu'après l'autorisation du micro ; vide si l'API manque. */
+export async function listerMicros() {
+  try {
+    const liste = await globalThis.navigator?.mediaDevices?.enumerateDevices?.();
+    if (!liste) return [];
+    return liste.filter((d) => d.kind === 'audioinput').map((d, i) => ({ id: d.deviceId, nom: d.label || `Micro ${i + 1}` }));
+  } catch { return []; }
+}
+
+/** Compteurs « voir 0 » d'une seconde, à zéro. */
+function compteursVides() { return { capturees: 0, crete: 0, encodes: 0, envoyes: 0, bloques: 0 }; }
+
+export const CLE_MICRO = 'roveros.voix.micro';
+
+/** Micro du PC choisi (identifiant), mémorisé ; '' = micro par défaut. Tolérant au stockage. */
+export function lireMicro(stockage) {
+  try { return String(stockage?.getItem(CLE_MICRO) ?? ''); } catch { return ''; }
+}
+
+export function ecrireMicro(stockage, id) {
+  try { stockage?.setItem(CLE_MICRO, String(id ?? '')); return true; } catch { return false; }
 }
 
 /**
@@ -843,9 +978,11 @@ export async function demanderMicro() {
  * À l'arrêt, un paquet FIN signale la fin de parole.
  */
 export class EmissionMicro extends EventTarget {
-  constructor({ envoyer, estEnvoiPermis = () => true, opus = false, codec = null, trameMs = TRAME_MS, semiDuplex = null, sensibilite = SENSIBILITE_DEFAUT }) {
+  constructor({ envoyer, estEnvoiPermis = () => true, opus = false, codec = null, trameMs = TRAME_MS, semiDuplex = null, sensibilite = SENSIBILITE_DEFAUT, peripherique = '' }) {
     super();
     this.envoyer = envoyer;
+    this.peripherique = peripherique; // micro choisi sur le PC ('' = par défaut)
+    this._compteurs = compteursVides(); // compteurs « voir 0 », remis à zéro par lireCompteurs()
     this.estEnvoiPermis = estEnvoiPermis;
     this.codec = codec ?? (opus ? CODEC.OPUS48 : CODEC.PCM16);
     this.trameMs = trameMs;
@@ -871,7 +1008,7 @@ export class EmissionMicro extends EventTarget {
   async demarrer(sortie) {
     if (this.enCours) return true;
     if (!globalThis.navigator?.mediaDevices?.getUserMedia) throw new Error('micro indisponible dans ce navigateur');
-    const flux = await demanderMicro();
+    const flux = await demanderMicro(this.peripherique);
     this.flux = flux;
     const ctx = sortie ? sortie.assurer() : new AudioContext();
     if (!ctx) { this._liberer(); throw new Error('audio indisponible'); }
@@ -916,8 +1053,9 @@ export class EmissionMicro extends EventTarget {
   _bloc(entree, fIn, fOut) {
     const t = this.ctx.currentTime;
     const ecoute = this.estEnvoiPermis() && !this.semiDuplex?.enLecture(t);
+    this._compterCapture(entree);
     this.dispatchEvent(new CustomEvent('niveau', { detail: niveauRms(entree) }));
-    if (!ecoute) { this._decoupeur.reste = new Float32Array(0); this._groupe = []; return; }
+    if (!ecoute) { this._compteurs.bloques++; this._decoupeur.reste = new Float32Array(0); this._groupe = []; return; }
     let copie = this._hp.traiter(entree);
     if (this._antiRepli) copie = this._antiRepli.traiter(copie);
     copie = appliquerGainEntree(copie, this._gainEntree);
@@ -950,7 +1088,35 @@ export class EmissionMicro extends EventTarget {
     this.seq = avanceSeq(this.seq);
     this.envoyes++;
     this.octets += paquet.length;
-    this.envoyer(paquet);
+    const fin = codec === CODEC.FIN;
+    if (!fin) this._compteurs.encodes++;
+    const accepte = this.envoyer(paquet);
+    if (!fin && accepte !== false) this._compteurs.envoyes++; // accepté par l'envoi (undefined = accepté)
+  }
+
+  /** Capture et crête du bloc (avant la garde d'écoute : on sait si le micro entend même quand rien ne part). */
+  _compterCapture(entree) {
+    let crete = this._compteurs.crete;
+    for (let i = 0; i < entree.length; i++) { const a = Math.abs(entree[i]); if (a > crete) crete = a; }
+    this._compteurs.crete = crete;
+    this._compteurs.capturees += entree.length;
+  }
+
+  /** Compteurs de la seconde écoulée (échantillons captés, crête en dBFS, paquets encodés, envoyés, blocs écartés), puis remise à zéro. */
+  lireCompteurs() {
+    const c = this._compteurs;
+    this._compteurs = compteursVides();
+    return { capturees: c.capturees, crete: niveauDbfs(c.crete), encodes: c.encodes, envoyes: c.envoyes, bloques: c.bloques };
+  }
+
+  /** État de la piste du micro : 'live', 'muette', 'desactivee', 'arretee' ou 'absente'. */
+  etatPiste() {
+    const p = this.flux?.getAudioTracks?.()[0];
+    if (!p) return 'absente';
+    if (p.readyState !== 'live') return 'arretee';
+    if (p.enabled === false) return 'desactivee';
+    if (p.muted) return 'muette';
+    return 'live';
   }
 
   /** Arrêt : un paquet FIN part avant la coupure (le téléphone fond la fin de la parole), puis le micro se coupe. */
@@ -981,9 +1147,10 @@ export class EmissionMicro extends EventTarget {
  * Un trou est comblé par la dissimulation ; chaque début de parole a un fondu d'entrée, chaque fin (paquet FIN) un fondu de sortie.
  */
 export class LectureVoix extends EventTarget {
-  constructor({ sortie, opus = false, dureeTrameS = TRAME_MS / 1000, semiDuplex = null, adaptatif = true }) {
+  constructor({ sortie, opus = false, dureeTrameS = TRAME_MS / 1000, semiDuplex = null, adaptatif = true, destination = null }) {
     super();
     this.sortie = sortie;
+    this.destination = destination; // bus de sortie (la voix du téléphone a le sien) ; à défaut, le volume de sortie
     this.opus = opus;
     this.gigue = new TamponGigue({ dureeTrameS, adaptatif });
     this.semiDuplex = semiDuplex;
@@ -1081,7 +1248,7 @@ export class LectureVoix extends EventTarget {
     src.buffer = tampon;
     const gain = ctx.createGain();
     src.connect(gain);
-    gain.connect(this.sortie.gain);
+    gain.connect(this.destination ?? this.sortie.gain);
     const debut = Math.max(quand, ctx.currentTime);
     if (entree) {
       const [a, b] = pointsFonduEntree(debut);
@@ -1132,12 +1299,20 @@ const DISTANT_VIDE = () => ({ hautParleur: false, micro: false, opus: false, pcm
  * « voixstat » et « voieaudio » ({ ouverte }). Événements émis : « etat », « niveau », « qualite ».
  */
 export class ControleurMicroPc extends EventTarget {
-  constructor({ transport, peutParler = () => true, etatLiaison = () => ({ liaison: true, urgence: false }), sensibilite = SENSIBILITE_DEFAUT }) {
+  constructor({ transport, peutParler = () => true, etatLiaison = () => ({ liaison: true, urgence: false }), sensibilite = SENSIBILITE_DEFAUT, peripherique = '', horlogeS = () => performance.now() / 1000 }) {
     super();
     this.t = transport;
     this.sortie = new SortieAudio();
     this.peutParler = peutParler;
     this.etatLiaison = etatLiaison;
+    this.horlogeS = horlogeS;
+    this.peripherique = peripherique; // micro choisi sur le PC ('' = par défaut)
+    this.alerteMicro = ''; // « micro muet ou mauvais périphérique » : affiché pendant l'appui seulement
+    this._alerte = new AlerteNiveau();
+    this._telPrec = null; // dernier relevé de réception du téléphone : { recus, t }
+    this._telDebit = null; // paquets reçus par le téléphone par seconde (null = n.d.)
+    this._telDebitT = -Infinity; // instant du dernier débit calculé
+    this._telZeros = 0; // relevés consécutifs à 0 paquet reçu
     this.sensibilite = gainEntree(sensibilite);
     this.prise = new PriseDeParole({ peutParler: () => this.peutParler(), surChangement: (etat, raison) => this._evt(raison) });
     this.emission = null;
@@ -1153,7 +1328,7 @@ export class ControleurMicroPc extends EventTarget {
     this._opusPret = opusDisponible().then((v) => { this.opusLocal = v; });
     transport.addEventListener('voix', (ev) => { if (this.ecouteVoulue && this.prise.etat !== 'parle') this.voix?.recevoir(ev.detail); });
     transport.addEventListener('audioetat', (ev) => { this.distant = { ...this.distant, ...ev.detail }; this._evt(); });
-    transport.addEventListener('voixstat', (ev) => { this.statsTel = ev.detail; });
+    transport.addEventListener('voixstat', (ev) => { this.statsTel = ev.detail; this._mesurerTel(ev.detail?.recus); });
     transport.addEventListener('voieaudio', (ev) => { this.voieOuverte = !!ev.detail?.ouverte; this._evt(); });
     this.regulateur = new RegulateurAudio();
     this.palier = this.regulateur.pousser({});
@@ -1163,7 +1338,7 @@ export class ControleurMicroPc extends EventTarget {
 
   _evt(raison = '') {
     this.dispatchEvent(new CustomEvent('etat', {
-      detail: { parle: this.prise.etat === 'parle', ecoute: this.ecouteVoulue, distant: this.distant, raison, parler: this.etatParler() },
+      detail: { parle: this.prise.etat === 'parle', ecoute: this.ecouteVoulue, distant: this.distant, raison, parler: this.etatParler(), alerte: this.alerteMicro },
     }));
   }
 
@@ -1181,11 +1356,44 @@ export class ControleurMicroPc extends EventTarget {
     return etatBoutonParler({
       liaison: !!l.liaison, urgence: !!l.urgence, telPret: this.telPret(), voieOuverte: this.voieOuverte,
       micro: this.micro, micErreur: this.micErreur, parle: this.prise.etat === 'parle', codec: this.codecNegocie(),
+      audio: this.sortie.ctx?.state === 'suspended' ? 'suspended' : 'running',
     });
   }
 
   /** Sensibilité du micro (gain d'entrée) : prise en compte à la prochaine parole. */
   reglerSensibilite(v) { this.sensibilite = gainEntree(v); }
+
+  /** Micro choisi sur le PC (identifiant, '' = par défaut) : pris en compte à la prochaine parole. */
+  reglerPeripherique(id) { this.peripherique = String(id ?? ''); }
+
+  /** Débit de réception du téléphone, déduit de son compteur cumulé (u16, modulo 65536) entre deux relevés. */
+  _mesurerTel(recus) {
+    if (!Number.isFinite(recus)) return;
+    const t = this.horlogeS();
+    const prec = this._telPrec;
+    this._telPrec = { recus, t };
+    if (!prec) return;
+    const dt = t - prec.t;
+    const delta = (recus - prec.recus + 65536) % 65536;
+    if (!(dt > 0) || dt > 3 || delta > 32768) { this._telDebit = null; return; } // trou, ou voie redémarrée : n.d.
+    this._telDebit = Math.round(delta / dt);
+    this._telDebitT = t;
+  }
+
+  /** Pourquoi l'envoi ne part pas (voie, poignée de main du téléphone). Vide si rien d'évident. */
+  _raisonsEnvoi() {
+    const r = [];
+    if (!this.voieOuverte) r.push('voie audio fermée');
+    if (!this.telPret()) r.push('téléphone sans poignée de main');
+    return r;
+  }
+
+  /** Alerte « parole trop basse » : crête sous −40 dBFS pendant 2 s, bouton enfoncé. Une fois par appui. */
+  _alerter(crete, parle) {
+    if (!this._alerte.pousser(crete, this.horlogeS(), parle)) return; // AlerteNiveau : une fois par armement (appui)
+    this.alerteMicro = 'micro muet ou mauvais périphérique';
+    this.dispatchEvent(new CustomEvent('alerte', { detail: this.alerteMicro }));
+  }
 
   /** Ouvre la voie audio dès que la liaison est là : tout actif par défaut. Elle se ferme avec la liaison (coupeTout). */
   ouvrirVoie() {
@@ -1197,11 +1405,13 @@ export class ControleurMicroPc extends EventTarget {
   async preparerMicro() {
     if (this.micro === 'accorde') return true;
     try {
-      const flux = await demanderMicro();
+      const flux = await demanderMicro(this.peripherique);
       flux.getTracks().forEach((p) => p.stop());
       this.micro = 'accorde';
       this.micErreur = '';
-      this._evt('micro du PC autorisé : maintenez 🎤 pour parler');
+      // « prêt » seulement quand l'audio du PC tourne (le navigateur le suspend tant qu'on ne l'a pas repris dans un geste)
+      const audio = await this.sortie.reprendre();
+      this._evt(audio === 'running' ? 'micro du PC autorisé : maintenez 🎤 pour parler' : "micro du PC autorisé : cliquez 🎤 à nouveau pour activer l'audio");
       return true;
     } catch (e) {
       this._refuserMicro(e);
@@ -1218,11 +1428,16 @@ export class ControleurMicroPc extends EventTarget {
   /** Appui sur « Parler » : émet seulement si tout est prêt ; sinon la raison est dite (jamais de silence). */
   async appuyerParler() {
     if (this.prise.etat === 'parle') return true;
+    this.sortie.assurer(); // dans le geste du clic : l'AudioContext se crée ou se reprend ici, avant toute attente
     if (!this.peutParler()) { this._evt(this.etatParler().raison); return false; }
     if (this.micro !== 'accorde') { await this.preparerMicro(); return false; }
     if (!this.telPret() || !this.voieOuverte) { this._evt(this.etatParler().raison); return false; }
     if (!this.prise.appuyer()) return false;
-    this.sortie.assurer();
+    this.alerteMicro = '';
+    this._alerte = new AlerteNiveau();
+    const audio = await this.sortie.reprendre();
+    if (this.prise.etat !== 'parle') return false; // relâché pendant la reprise
+    if (audio !== 'running') { this.prise.couper("audio du PC suspendu : cliquez à nouveau sur 🎤"); return false; }
     await this._opusPret;
     if (this.prise.etat !== 'parle') return false; // relâché pendant l'attente : le micro ne s'ouvre pas
     const emission = new EmissionMicro({
@@ -1231,6 +1446,7 @@ export class ControleurMicroPc extends EventTarget {
       codec: this.codecNegocie(),
       trameMs: trameMsPourRelais(this.relaisAudio()),
       sensibilite: this.sensibilite,
+      peripherique: this.peripherique,
     });
     emission.addEventListener('niveau', (ev) => this.dispatchEvent(new CustomEvent('niveau', { detail: { source: 'parole', valeur: niveauAffiche(ev.detail) } })));
     this.emission = emission;
@@ -1250,6 +1466,7 @@ export class ControleurMicroPc extends EventTarget {
   relacher(raison = 'relache') {
     this.emission?.arreter();
     this.emission = null;
+    this.alerteMicro = '';
     this.prise.relacher(raison);
   }
 
@@ -1275,19 +1492,42 @@ export class ControleurMicroPc extends EventTarget {
   /** Lignes du panneau de qualité, une fois par seconde (débit calculé sur la seconde écoulée). */
   _publierQualite() {
     const e = this.emission?.statistiques();
+    const compt = this.emission?.lireCompteurs() ?? null; // compteurs « voir 0 » de la seconde, remis à zéro
     const kbps = this.emission ? debitKbps(this._octetsAvant, this.emission.octets, 1) : 0;
     this._octetsAvant = this.emission ? this.emission.octets : 0;
     const r = this.voix?.statistiques();
+    const t = this.horlogeS();
+    const telRecus = this._telDebit !== null && t - this._telDebitT <= 3 ? this._telDebit : null; // n.d. si le relevé est vieux
+    this._telZeros = telRecus === 0 ? this._telZeros + 1 : 0;
+    const parle = this.prise.etat === 'parle';
+    if (compt) this._alerter(compt.crete, parle);
     if (!e && !r && !this.statsTel) return;
     // Double flux : la voix descend de palier si la vidéo ou les commandes souffrent, remonte quand la liaison est saine.
     const ips = this.t.lireCadenceVideo?.() ?? 0;
     const engorge = !!this.t.commandesEngorgees?.();
     this.palier = this.regulateur.pousser({ videoIps: ips, commandesEngorgees: engorge });
     this.emission?.regler({ opusKbps: this.palier.opusKbps });
+    const diag = diagnosticVoix({
+      parle,
+      contexte: this.sortie.ctx ? this.sortie.ctx.state : null,
+      piste: this.emission ? this.emission.etatPiste() : null,
+      capturees: compt?.capturees ?? null,
+      encodes: compt?.encodes ?? null,
+      envoyes: compt?.envoyes ?? null,
+      bloques: compt?.bloques ?? 0,
+      raisonsEnvoi: this._raisonsEnvoi(),
+      telRecus,
+      telZeros: this._telZeros,
+      hautParleurCoupe: this.telPret() && this.distant.hautParleur === false,
+    });
     const lignes = resumeQualite({
       emis: e && { codec: e.codec, trameMs: e.trameMs, kbps, relais: this.relaisAudio() },
       recu: r,
       tel: this.statsTel,
+      voir: compt ? {
+        capturees: compt.capturees, crete: compt.crete, encodes: compt.encodes, envoyes: compt.envoyes,
+        telRecus, diagnostic: diag.texte,
+      } : undefined,
     });
     const marque = this.emission || this.voix ? 'audio actif' : 'audio au repos';
     lignes.push(`Double flux : vidéo ${ips.toFixed(1)} i/s · commandes ${engorge ? 'engorgées' : 'fluides'} · ${marque} · palier ${this.palier.palier + 1}/${PALIERS_AUDIO.length} (${this.palier.opusKbps} kbit/s)`);
@@ -1298,6 +1538,7 @@ export class ControleurMicroPc extends EventTarget {
   arreterSaisie(raison = '') {
     this.emission?.arreter();
     this.emission = null;
+    this.alerteMicro = '';
     this.prise.couper(raison);
     this.voix?.arreter();
     this.voix = null;
@@ -1311,6 +1552,7 @@ export class ControleurMicroPc extends EventTarget {
   coupeTout(raison) {
     this.emission?.arreter();
     this.emission = null;
+    this.alerteMicro = '';
     this.prise.couper(raison);
     this.voix?.arreter();
     this.voix = null;

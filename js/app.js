@@ -28,7 +28,7 @@ import { MesureLatence, EssaiQualiteLiaison } from './latence.js';
 import { HudVideo } from './hud-video.js';
 import { normaliser180 } from './lissage.js';
 import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patrouille.js';
-import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, toucheEditable, lireSensibilite, ecrireSensibilite } from './micro-pc.js';
+import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, toucheEditable, lireSensibilite, ecrireSensibilite, listerMicros, lireMicro, ecrireMicro, lireVolumeVoix } from './micro-pc.js';
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
 import { EcranNoir, monterVoile, lireReglageAuto, ecrireReglageAuto, DELAI_REGLAGE_CAMERA_MS } from './ecran-noir.js';
@@ -2544,6 +2544,7 @@ const TOUCHE_PARLER = 'm';
 const stockageVoix = (() => { try { return globalThis.localStorage; } catch { return null; } })();
 let modeParole = lireModeParole(stockageVoix);
 let sensibiliteMicro = lireSensibilite(stockageVoix); // gain d'entrée du micro du PC (curseur #micro-sensibilite)
+let peripheriqueMicro = lireMicro(stockageVoix); // micro du PC choisi (#micro-peripherique) ; '' = par défaut
 let panneauSons = null;
 const sonsPc = new BanqueSonsPc();
 let phoneUiLiee = false;
@@ -2590,12 +2591,26 @@ function surEtatVoix(d) {
   if (d.ecoute && d.distant && !d.distant.micro) msgs.push('micro du rover coupé sur le téléphone');
   if (p.etat === 'impossible') msgs.push(p.raison);
   else if (d.raison && p.etat !== 'parle') msgs.push(d.raison);
+  if (d.alerte) msgs.push(d.alerte); // pendant l'appui seulement : le contrôleur l'efface au relâchement
   $('#micro-etat').textContent = msgs.join(' · ');
   $('#btn-ecouter')?.setAttribute('aria-pressed', String(d.ecoute));
   majBoutonsVoix();
   const erreur = microPc?.micErreur ?? '';
   if (erreur && erreur !== derniereErreurMicro) afficherToast('err', erreur);
   derniereErreurMicro = erreur;
+  if (microPc?.micro === 'accorde' && !microsListes) remplirMicros(); // les noms de micro ne sont connus qu'après l'autorisation
+}
+
+/** Liste des micros du PC dans #micro-peripherique ; le choix mémorisé est repris s'il existe encore. */
+let microsListes = false;
+async function remplirMicros() {
+  const select = $('#micro-peripherique');
+  if (!select) return;
+  const liste = await listerMicros();
+  microsListes = liste.some((m) => m.nom && !/^Micro \d+$/.test(m.nom));
+  const garde = liste.some((m) => m.id === peripheriqueMicro) ? peripheriqueMicro : '';
+  select.replaceChildren(new Option('Micro par défaut du système', ''), ...liste.map((m) => new Option(m.nom, m.id)));
+  select.value = garde;
 }
 
 function microPcCree() {
@@ -2603,6 +2618,7 @@ function microPcCree() {
   microPc?.coupeTout('changement de liaison');
   microPc = new ControleurMicroPc({
     sensibilite: sensibiliteMicro,
+    peripherique: peripheriqueMicro,
     transport: S.transport,
     peutParler: voixPossible,
     etatLiaison: () => ({ liaison: S.transport?.nom === 'relais' && S.transport.etat === 'connecte', urgence: S.urgence.actif }),
@@ -2610,6 +2626,7 @@ function microPcCree() {
   microPc.addEventListener('niveau', (ev) => { $('#micro-niveau-barre').style.width = `${Math.round(ev.detail.valeur * 100)}%`; });
   microPc.addEventListener('etat', (ev) => surEtatVoix(ev.detail));
   microPc.addEventListener('qualite', (ev) => { $('#voix-stats').textContent = ev.detail.join('\n'); });
+  microPc.addEventListener('alerte', (ev) => afficherToast('err', ev.detail)); // une seule fois par appui (le contrôleur ne l'émet qu'au déclenchement)
   return microPc;
 }
 
@@ -2689,6 +2706,18 @@ if (curseurSensibilite) {
     microPc?.reglerSensibilite(sensibiliteMicro);
   });
 }
+const curseurVoixTel = $('#rl-volume-voix'); // volume de la voix : valeur mémorisée au chargement (1 par défaut)
+if (curseurVoixTel) curseurVoixTel.value = String(Math.round(lireVolumeVoix(stockageVoix) * 100));
+const selectMicro = $('#micro-peripherique');
+if (selectMicro) {
+  selectMicro.addEventListener('change', () => {
+    peripheriqueMicro = selectMicro.value;
+    ecrireMicro(stockageVoix, peripheriqueMicro);
+    microPc?.reglerPeripherique(peripheriqueMicro);
+  });
+  navigator.mediaDevices?.addEventListener?.('devicechange', () => remplirMicros());
+  remplirMicros();
+}
 // Échap, capture : panneau ouvert sans son en cours, il se ferme. Avec un son en cours, la banque l'arrête (sons-rover.js) et le
 // panneau reste. L'arrêt d'urgence sur Échap (section « Touches de sécurité ») n'est pas touché : il reste déclenché d'office.
 window.addEventListener('keydown', (ev) => {
@@ -2726,7 +2755,8 @@ function liePhone(r) {
   phoneUiLiee = true;
   // Le navigateur garde le son suspendu tant que l'écran n'a pas été touché : chaque toucher le reprend (sans effet s'il l'est déjà)
   document.addEventListener('pointerdown', () => relais?.toucheEcran(), { capture: true, passive: true });
-  $('#rl-volume')?.addEventListener('input', (ev) => relais?.reglerVolume(Number(ev.target.value) / 100));
+  $('#rl-volume')?.addEventListener('input', (ev) => relais?.reglerVolume(Number(ev.target.value) / 100)); // volume des sons
+  $('#rl-volume-voix')?.addEventListener('input', (ev) => relais?.reglerVolumeVoix(Number(ev.target.value) / 100)); // volume de la voix
   $('#rl-code')?.addEventListener('input', () => { if (relais?.dernierEtatAudio) surEtatAudioTel(relais.dernierEtatAudio); });
   document.addEventListener('visibilitychange', () => relais?.surVisibilite(document.hidden));
 }
