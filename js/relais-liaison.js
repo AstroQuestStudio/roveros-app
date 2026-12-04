@@ -33,6 +33,15 @@ export function sujetsVideo(hash, role) {
   return role === 'telephone' ? { emission: `${base}/video`, reception: `${base}/videoctl` } : { emission: `${base}/videoctl`, reception: `${base}/video` };
 }
 
+/**
+ * Sujets de la voie audio (une seule connexion pour les deux sens) : le poste émet « audio » (sa voix) et écoute « audio-tel »
+ * (le micro du téléphone) ; le téléphone fait l'inverse.
+ */
+export function sujetsAudio(hash, role) {
+  const base = `roveros/v2/${hash}`;
+  return role === 'telephone' ? { emission: `${base}/audio-tel`, reception: `${base}/audio` } : { emission: `${base}/audio`, reception: `${base}/audio-tel` };
+}
+
 export class SessionDouble extends SessionRtc {
   constructor({ role = 'telephone', internet = true, secoursSeul = SECOURS_SEUL } = {}) {
     super({ internet });

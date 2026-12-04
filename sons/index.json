@@ -1,0 +1,176 @@
+[
+ {
+  "id": "sirene",
+  "nom": "Sirène de police (avec le gyrophare)",
+  "categorie": "police",
+  "fichier": "sons/sirene.wav",
+  "mime": "audio/wav",
+  "octets": 132344,
+  "duree": 3.0
+ },
+ {
+  "id": "klaxon",
+  "nom": "Klaxon",
+  "categorie": "police",
+  "fichier": "sons/klaxon.wav",
+  "mime": "audio/wav",
+  "octets": 41496,
+  "duree": 0.94
+ },
+ {
+  "id": "bip-r2",
+  "nom": "Bidou-bidou (petit robot mignon)",
+  "categorie": "mignon",
+  "fichier": "sons/bip-r2.wav",
+  "mime": "audio/wav",
+  "octets": 50280,
+  "duree": 1.14
+ },
+ {
+  "id": "robot-ok",
+  "nom": "Petit robot : compris",
+  "categorie": "mignon",
+  "fichier": "sons/robot-ok.wav",
+  "mime": "audio/wav",
+  "octets": 26504,
+  "duree": 0.6
+ },
+ {
+  "id": "robot-surpris",
+  "nom": "Petit robot : surpris",
+  "categorie": "mignon",
+  "fichier": "sons/robot-surpris.wav",
+  "mime": "audio/wav",
+  "octets": 15478,
+  "duree": 0.35
+ },
+ {
+  "id": "robot-triste",
+  "nom": "Petit robot : triste",
+  "categorie": "mignon",
+  "fichier": "sons/robot-triste.wav",
+  "mime": "audio/wav",
+  "octets": 52964,
+  "duree": 1.2
+ },
+ {
+  "id": "voix-bonjour-yvette",
+  "nom": "Bonjour, je suis le rover de l'école ! Ravi de vous rencontrer.",
+  "categorie": "voix-yvette",
+  "fichier": "sons/voix-bonjour-yvette.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix féminine",
+  "octets": 33984,
+  "duree": 5.7
+ },
+ {
+  "id": "voix-bonjour-yves",
+  "nom": "Bonjour, je suis le rover de l'école ! Ravi de vous rencontrer.",
+  "categorie": "voix-yves",
+  "fichier": "sons/voix-bonjour-yves.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix masculine",
+  "octets": 32832,
+  "duree": 5.5
+ },
+ {
+  "id": "voix-jpo-yvette",
+  "nom": "Bienvenue à la journée portes ouvertes ! Approchez, je ne mords pas.",
+  "categorie": "voix-yvette",
+  "fichier": "sons/voix-jpo-yvette.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix féminine",
+  "octets": 33264,
+  "duree": 5.5
+ },
+ {
+  "id": "voix-jpo-yves",
+  "nom": "Bienvenue à la journée portes ouvertes ! Approchez, je ne mords pas.",
+  "categorie": "voix-yves",
+  "fichier": "sons/voix-jpo-yves.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix masculine",
+  "octets": 34128,
+  "duree": 5.7
+ },
+ {
+  "id": "voix-attention-yvette",
+  "nom": "Attention, je passe ! Merci de me laisser un peu de place.",
+  "categorie": "voix-yvette",
+  "fichier": "sons/voix-attention-yvette.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix féminine",
+  "octets": 31680,
+  "duree": 5.3
+ },
+ {
+  "id": "voix-attention-yves",
+  "nom": "Attention, je passe ! Merci de me laisser un peu de place.",
+  "categorie": "voix-yves",
+  "fichier": "sons/voix-attention-yves.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix masculine",
+  "octets": 33120,
+  "duree": 5.5
+ },
+ {
+  "id": "voix-pieds-yvette",
+  "nom": "Ne me marchez pas dessus, s'il vous plaît !",
+  "categorie": "voix-yvette",
+  "fichier": "sons/voix-pieds-yvette.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix féminine",
+  "octets": 18288,
+  "duree": 3.0
+ },
+ {
+  "id": "voix-pieds-yves",
+  "nom": "Ne me marchez pas dessus, s'il vous plaît !",
+  "categorie": "voix-yves",
+  "fichier": "sons/voix-pieds-yves.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix masculine",
+  "octets": 19296,
+  "duree": 3.2
+ },
+ {
+  "id": "voix-suivre-yvette",
+  "nom": "Suivez-moi, je vous emmène visiter.",
+  "categorie": "voix-yvette",
+  "fichier": "sons/voix-suivre-yvette.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix féminine",
+  "octets": 20016,
+  "duree": 3.3
+ },
+ {
+  "id": "voix-suivre-yves",
+  "nom": "Suivez-moi, je vous emmène visiter.",
+  "categorie": "voix-yves",
+  "fichier": "sons/voix-suivre-yves.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix masculine",
+  "octets": 19440,
+  "duree": 3.2
+ },
+ {
+  "id": "voix-merci-yvette",
+  "nom": "Merci de votre visite, à bientôt !",
+  "categorie": "voix-yvette",
+  "fichier": "sons/voix-merci-yvette.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix féminine",
+  "octets": 19152,
+  "duree": 3.2
+ },
+ {
+  "id": "voix-merci-yves",
+  "nom": "Merci de votre visite, à bientôt !",
+  "categorie": "voix-yves",
+  "fichier": "sons/voix-merci-yves.mp3",
+  "mime": "audio/mpeg",
+  "voix": "voix masculine",
+  "octets": 18288,
+  "duree": 3.0
+ }
+]

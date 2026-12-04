@@ -12,7 +12,7 @@
 // Interface : « ouvert » (au moins un relais joint), « ferme » (plus aucun), « trame », « journal » ; envoyer(), fermer().
 
 import { CanalMqtt, RELAIS_MQTT } from './mqtt-mini.js';
-import { empreinte, sujetsSecours, sujetsVideo } from './relais-liaison.js';
+import { empreinte, sujetsAudio, sujetsSecours, sujetsVideo } from './relais-liaison.js';
 
 const FENETRE_DOUBLONS = 256;
 
@@ -71,7 +71,9 @@ export class SessionMqtt extends EventTarget {
     this._voulu = true;
     this._code = String(code);
     const hash = await empreinte(`code:${this._code}`);
-    const { emission, reception } = this.flux === 'video' ? sujetsVideo(hash, this.role) : sujetsSecours(hash, this.role);
+    const { emission, reception } = this.flux === 'video' ? sujetsVideo(hash, this.role)
+      : this.flux === 'audio' ? sujetsAudio(hash, this.role)
+        : sujetsSecours(hash, this.role);
     this._sujets = { emission, reception };
     this.relais.forEach((url, i) => this._tenir(url, i));
     // Le réseau revient (changement de Wi-Fi, passage au réseau mobile) ou l'application revient au premier plan : on ne
@@ -149,6 +151,15 @@ export class SessionMqtt extends EventTarget {
    */
   relaisPourVideo() {
     for (const i of [0, 3, 2, 1]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
+    return 0;
+  }
+
+  /**
+   * Le relais de la VOIX : même ordre, sans EMQX (indice 1 : son débit par client est trop bas pour des paquets audio de 60 ms).
+   * Renvoie l'indice ; 0 si aucun relais n'a encore livré de trames.
+   */
+  relaisPourAudio() {
+    for (const i of [0, 3, 2]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
     return 0;
   }
 

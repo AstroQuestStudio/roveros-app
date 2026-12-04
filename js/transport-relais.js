@@ -6,8 +6,9 @@
 
 import { Transport } from './transport.js';
 import { SessionMqtt } from './relais-mqtt.js';
-import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi } from './relais-regles.js';
+import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, VIDEO, encoderZoom, encoderExposition, lireInfoVideo, encoderTaille, encoderDistanceSuivi, T_AUDIO_ETAT, decoderAudioEtat, encoderAudioOuvrir, encoderAudioFermer, encoderAudioEcoute, encoderSonJouer, encoderSonArreter, encoderSonVolume } from './relais-regles.js';
 import { RecepteurVideo } from './relais-video.js';
+import { RELAIS_MQTT } from './mqtt-mini.js';
 
 export class TransportRelais extends Transport {
   constructor() {
@@ -27,6 +28,9 @@ export class TransportRelais extends Transport {
     this._veille = null;
     this._videoVoulu = false;
     this._relanceVideo = null;
+    this.sessionAudio = null; // voie audio (voix et écoute), ouverte tant que le PC écoute ou parle
+    this._relanceAudio = null;
+    this._ecouteAudio = false;
 
   }
 
@@ -131,6 +135,48 @@ export class TransportRelais extends Transport {
   /** Distance cible du suivi, en mètres (0,3 à 5). */
   reglerDistanceSuivi(m) { this.session.envoyer(Uint8Array.of(T_SUIVI, SUIVI.DISTANCE, encoderDistanceSuivi(m))); }
 
+  /**
+   * Voie audio (voix et écoute) : une session MQTT à part, ouverte tant que le PC écoute ou parle. Le téléphone reçoit l'ordre
+   * d'ouverture, avec le relais choisi ici ; l'ordre est répété toutes les 1,5 s (un ordre perdu ne doit pas laisser la voie fermée).
+   */
+  demanderAudio(on) {
+    clearInterval(this._relanceAudio);
+    if (!on) {
+      this.session.envoyer(encoderAudioFermer());
+      this.sessionAudio?.fermer();
+      this.sessionAudio = null;
+      return;
+    }
+    if (!this.sessionAudio) {
+      this._indiceAudio = this.session.relaisPourAudio();
+      const session = new SessionMqtt({ role: 'poste', flux: 'audio', relais: [RELAIS_MQTT[this._indiceAudio] ?? RELAIS_MQTT[0]] });
+      session.addEventListener('trame', (ev) => this.dispatchEvent(new CustomEvent('voix', { detail: ev.detail })));
+      this.sessionAudio = session;
+      session.demarrer(this.code).catch(() => {});
+    }
+    const ouvrir = () => {
+      if (!this.sessionAudio || !this._voulu) return;
+      this.session.envoyer(encoderAudioOuvrir(this._indiceAudio));
+      if (this._ecouteAudio) this.session.envoyer(encoderAudioEcoute(true));
+    };
+    ouvrir();
+    this._relanceAudio = setInterval(ouvrir, 1500);
+  }
+
+  /** Le PC écoute (ou non) le micro du téléphone ; le téléphone n'envoie que si son interrupteur est activé chez lui. */
+  ecouter(on) {
+    this._ecouteAudio = !!on;
+    this.session.envoyer(encoderAudioEcoute(this._ecouteAudio));
+  }
+
+  /** Paquet de voix du PC vers le téléphone (false si la voie n'est pas ouverte). */
+  envoyerVoix(octets) { return this.sessionAudio?.envoyer(octets) ?? false; }
+
+  /** Banque de sons : un ordre court (identifiant), ou arrêt, ou volume demandé. Rien ne passe par la voie audio. */
+  envoyerSon(id, enPlus = false) { this.session.envoyer(encoderSonJouer(id, enPlus)); }
+  arreterSons() { this.session.envoyer(encoderSonArreter()); }
+  volumeSons(gain) { this.session.envoyer(encoderSonVolume(gain)); }
+
   _envoyerDemandeVideo() { if (this.etat === 'connecte') this.session.envoyer(Uint8Array.of(T_VIDEO, 1, this.recepteur?.indiceRelais ?? 0)); }
 
   /** Dit « je suis là » au téléphone jusqu'à ce qu'il réponde (il peut arriver avant ou après nous). */
@@ -151,6 +197,11 @@ export class TransportRelais extends Transport {
     if (trame[0] === T_VIDEO_INFO) {
       const info = lireInfoVideo(new TextDecoder().decode(trame.subarray(1)));
       this.dispatchEvent(info.cam ? new CustomEvent('capacites', { detail: info.cam }) : new CustomEvent('videoinfo', { detail: info.texte }));
+      return;
+    }
+    if (trame[0] === T_AUDIO_ETAT) { // état du téléphone (haut-parleur, micro en envoi) : jamais transmis au rover
+      const e = decoderAudioEtat(trame);
+      if (e) this.dispatchEvent(new CustomEvent('audioetat', { detail: e }));
       return;
     }
     if (trame[0] === T_RELAIS) {
@@ -176,6 +227,9 @@ export class TransportRelais extends Transport {
     clearInterval(this._accueil);
     clearInterval(this._veille);
     clearInterval(this._relanceVideo);
+    clearInterval(this._relanceAudio);
+    this.sessionAudio?.fermer();
+    this.sessionAudio = null;
     this.recepteur?.fermer();
     this.recepteur = null;
     this.session.fermer();

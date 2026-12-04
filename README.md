@@ -125,3 +125,15 @@ Le téléphone posé sur le rover suit la personne devant sa caméra, à environ
 - **Détection** : COCO-SSD (TensorFlow.js 4.22.0 et coco-ssd 2.2.3, chargés depuis jsDelivr seulement à l'activation). Les poids du modèle sont téléchargés par coco-ssd depuis son emplacement par défaut. Hors ligne, le suivi reste désactivé avec un message.
 - **Sécurités** : vitesse plafonnée à 0,6 m/s et au cran choisi ; personne perdue depuis 1 s : commande nulle ; liaison coupée, arrêt d'urgence, obstacle, reprise par une manette du PC : arrêt immédiat.
 - **Limites** : le champ de la caméra (≈ 70° × 55°) ne montre souvent qu'une partie du corps à 1 m, d'où une distance « au plus » sans avance. Le zoom n'est pas pris en compte. Le modèle tourne sur le fil principal : à valider sur le vrai téléphone.
+
+## Voix et sons du rover
+
+Deux sens de voix, en direct, sans enregistrement, et une banque de sons déclenchée depuis le PC.
+
+- **PC vers téléphone** : maintenez « Parler » (ou la touche **M**) ; votre micro n'est ouvert que pendant l'appui. Le haut-parleur du téléphone joue votre voix. La barre Espace reste l'arrêt franc du rover.
+- **Téléphone vers PC** : « Écouter le rover » sur le PC. Le micro du téléphone est **coupé par défaut** ; il ne s'ouvre que si la personne active « Micro du rover » sur le téléphone, et n'envoie que pendant l'écoute. Le bandeau « Micro actif » s'affiche tant qu'il envoie.
+- **Banque de sons** : onglet « Sons » du PC, un bouton par son, touches 1 à 9, Échap pour tout couper, favoris (☆) gardés dans le navigateur. Le PC n'envoie que l'identifiant du son ; le téléphone le joue depuis son cache (`sons/index.json`, fichiers listés dans `sw.js`). Aucun son ne traverse le relais.
+- **Coupures** : liaison perdue, arrêt d'urgence, PC silencieux, onglet sans focus, écran du téléphone caché : tout s'arrête. Le haut-parleur et le micro du téléphone repassent à « coupé ».
+- **Confidentialité** : les voies passent par les mêmes relais publics que le pilotage, sur un sujet dérivé du code. **Avant d'écouter des visiteurs, prévenez-les qu'ils sont entendus.** Le code `0001` est public : changez-le avant tout micro ouvert.
+- **Codec** : Opus (WebCodecs) si les deux appareils le savent, sinon µ-law 16 kHz. Paquets de 60 ms, tampon anti-gigue de 120 ms.
+- **Limites** : rien n'est vérifié sur un vrai téléphone ni dans un vrai navigateur (micro, Opus, latence, écran éteint). Le larsen est évité par semi-duplex (le micro local se tait pendant la voix reçue) et par un limiteur, pas par une annulation d'écho complète.

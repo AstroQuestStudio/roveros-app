@@ -99,6 +99,7 @@
     <button type="button" data-vue="bord"><span class="ico-slot" data-icone="bord"></span><span>Bord</span></button>
     <button type="button" data-vue="reglages"><span class="ico-slot" data-icone="reglages"></span><span>Réglages</span></button>
     <button type="button" data-vue="partage"><span class="ico-slot" data-icone="partage"></span><span>Partage</span></button>
+    <button type="button" data-vue="sons" id="nav-sons"><span>Sons</span></button>
   </nav>
 
   <main class="contenu">
@@ -166,6 +167,10 @@
           <button type="button" id="video-rot" title="Tourner l'image de 90°" aria-label="Tourner l'image">⟳</button>
           <button type="button" id="video-fps" title="Cadence : 30 ou 60 images par seconde" aria-label="Cadence">60</button>
           <button type="button" id="video-camera" title="Caméra suivante (grand-angle…)" aria-label="Caméra suivante">📷</button>
+          <button type="button" id="btn-parler" class="bouton-parler" title="Parler dans le haut-parleur du rover : maintenez le bouton (ou la barre Espace)" aria-label="Parler au rover" disabled>🎙 Parler</button>
+          <button type="button" id="btn-ecouter" aria-pressed="false" title="Écouter le micro du téléphone (il faut que son micro du rover soit activé là-bas)" aria-label="Écouter le rover" disabled>👂 Écouter</button>
+          <span class="micro-niveau" id="micro-niveau" aria-hidden="true"><span id="micro-niveau-barre"></span></span>
+          <span class="micro-etat" id="micro-etat" role="status"></span>
           <button type="button" id="video-profil" class="texte" title="Profil : Fluide (720p, 60 i/s) ou Net (1080p, 30 i/s)" aria-label="Profil de vidéo">Fluide</button>
           <button type="button" id="video-torche" title="Lampe torche du téléphone (si la caméra la propose)" aria-label="Lampe torche" hidden>🔦</button>
           <button type="button" id="video-mise" class="texte" title="Mise au point : continue, ou verrouillée sur place" aria-label="Mise au point" hidden>AF</button>
@@ -661,6 +666,18 @@
         <p class="aide petit" id="partage-hors-ligne">Une fois la page ouverte, elle fonctionne aussi sans connexion internet.</p>
       </div>
     </section>
+    <!-- ===== Sons : banque de sons du rover (déclenchés par le PC, joués par le haut-parleur du téléphone) ===== -->
+    <section id="vue-sons" class="vue defilant" aria-label="Sons du rover">
+      <div class="sons-entete">
+        <h2>Sons du rover</h2>
+        <p class="note">Un clic, ou la touche 1 à 9 (rien d'autre à l'écran). Échap coupe tout. Le téléphone joue le son depuis son cache.</p>
+        <label class="sons-reglage"><input type="checkbox" id="sons-en-plus"> Laisser le son en cours (en plus)</label>
+        <label class="sons-reglage">Volume <input type="range" id="sons-volume" min="0" max="100" value="100"></label>
+        <button type="button" class="bouton" id="sons-arreter">Tout arrêter (Échap)</button>
+        <p class="sons-en-lecture" id="sons-en-lecture" aria-live="polite"></p>
+      </div>
+      <div id="sons-panneau" class="sons-panneau"></div>
+    </section>
   </main>
 
   <!-- ===== Arrêt d'urgence : pilule rouge, toujours visible ===== -->
@@ -739,6 +756,14 @@
     <p class="statut-relais" id="rl-etat" role="status">Préparation…</p>
     <button type="button" class="bouton" id="rl-suivi" aria-pressed="false" title="Le téléphone suit la personne devant sa caméra (désactivé au démarrage)">Suivi caméra : arrêté</button>
     <p class="statut-relais" id="rl-suivi-etat" role="status"></p>
+    <div class="rl-audio" id="rl-audio">
+      <label class="rl-interrupteur"><input type="checkbox" id="rl-haut"> Haut-parleur du rover <span class="note">(la voix du PC et ses sons passent ici)</span></label>
+      <label class="rl-reglage">Volume <input type="range" id="rl-volume" min="0" max="100" value="100"></label>
+      <label class="rl-interrupteur"><input type="checkbox" id="rl-micro"> Micro du rover <span class="note">(coupé par défaut)</span></label>
+      <p class="rl-banniere" id="rl-banniere" hidden role="status">Micro actif : le PC écoute en direct ce qui se dit ici. Rien n'est enregistré.</p>
+      <p class="note" id="rl-micro-note">Prévenez les visiteurs qu'ils sont entendus quand le micro est actif.</p>
+      <p class="note" id="rl-avert-code" hidden>Le code est celui par défaut (0001) : les relais sont publics, n'importe qui peut se joindre. Choisissez un autre code avant d'écouter.</p>
+    </div>
     <ol class="journal-relais" id="rl-journal" aria-label="Déroulement"></ol>
     <button type="button" class="bouton discret-bouton" id="rl-arreter" hidden>Arrêter le relais</button>
   </dialog>

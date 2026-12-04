@@ -20,6 +20,64 @@ export function encoderDistanceSuivi(m) { return Math.max(3, Math.min(50, Math.r
 export function decoderDistanceSuivi(o) { return o >= 3 && o <= 50 ? o / 10 : 1; }
 export const ETAT_RELAIS = { ROVER_CONNECTE: 1, ROVER_ABSENT: 2, ARRET_SILENCE: 3 };
 
+/** Banque de sons (poste -> téléphone) : [0xF5, 1, id…] joue le son d'identifiant texte, [0xF5, 0] arrête, [0xF5, 2, gain] volume demandé (plafonné par le téléphone). Jamais transmis au rover. */
+export const T_SON = 0xf5;
+export const SON = { ARRETER: 0, JOUER: 1, VOLUME: 2 };
+/** Voie audio (poste -> téléphone) : [0xF6, 1, indice du relais] ouvre la voie (voix du poste et micro du téléphone), [0xF6, 0] la ferme. */
+export const T_AUDIO = 0xf6;
+export const AUDIO_CMD = { FERMER: 0, OUVRIR: 1, ECOUTE: 2 };
+/** État audio (téléphone -> poste) : [0xF7, bits] ; bit 1 = haut-parleur actif, bit 2 = micro du téléphone actif et en envoi. */
+export const T_AUDIO_ETAT = 0xf7;
+export const AUDIO_BIT = { HAUT_PARLEUR: 1, MICRO: 2, OPUS: 4 }; // OPUS : ce téléphone décode l'Opus (sinon le poste envoie du µ-law)
+
+/** Identifiant d'un son : texte court et stable (lettres, chiffres, tirets), 24 octets au plus. */
+export const SON_ID_MAX = 24;
+const SON_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,23}$/;
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+/** [0xF5, 1, enPlus, id] : joue ce son ; enPlus = 0 coupe le son en cours, 1 le laisse jouer. */
+export function encoderSonJouer(id, enPlus = false) {
+  const b = enc.encode(String(id)).subarray(0, SON_ID_MAX);
+  return Uint8Array.from([T_SON, SON.JOUER, enPlus ? 1 : 0, ...b]);
+}
+export const encoderSonArreter = () => Uint8Array.of(T_SON, SON.ARRETER);
+/** Volume demandé par le poste (0…1) : il ne peut que baisser le volume réglé sur le téléphone. */
+export function encoderSonVolume(gain) { return Uint8Array.of(T_SON, SON.VOLUME, Math.round(Math.max(0, Math.min(1, Number(gain) || 0)) * 255)); }
+
+/** Lit une trame de banque de sons : { action, id, enPlus } ou { action: 'volume', gain } ou { action: 'arreter' } ; null sinon. */
+export function decoderSon(trame) {
+  if (!trame || trame[0] !== T_SON || trame.length < 2) return null;
+  if (trame[1] === SON.ARRETER) return { action: 'arreter' };
+  if (trame[1] === SON.JOUER) {
+    if (trame.length < 4) return null;
+    const id = dec.decode(trame.subarray(3, 3 + SON_ID_MAX));
+    return SON_ID.test(id) ? { action: 'jouer', id, enPlus: trame[2] === 1 } : null;
+  }
+  if (trame[1] === SON.VOLUME && trame.length >= 3) return { action: 'volume', gain: trame[2] / 255 };
+  return null;
+}
+
+/** Voie audio (poste -> téléphone) : ouvrir sur le relais d'indice donné, écoute du micro du téléphone on/off, fermer. */
+export const encoderAudioOuvrir = (indice) => Uint8Array.of(T_AUDIO, AUDIO_CMD.OUVRIR, indice & 0xff);
+export const encoderAudioFermer = () => Uint8Array.of(T_AUDIO, AUDIO_CMD.FERMER);
+export const encoderAudioEcoute = (on) => Uint8Array.of(T_AUDIO, AUDIO_CMD.ECOUTE, on ? 1 : 0);
+export function decoderAudio(trame) {
+  if (!trame || trame[0] !== T_AUDIO || trame.length < 2) return null;
+  if (trame[1] === AUDIO_CMD.FERMER) return { action: 'fermer' };
+  if (trame[1] === AUDIO_CMD.OUVRIR) return { action: 'ouvrir', indice: trame[2] ?? 0 };
+  if (trame[1] === AUDIO_CMD.ECOUTE) return { action: 'ecoute', on: trame[2] === 1 };
+  return null;
+}
+
+/** État audio (téléphone -> poste) : haut-parleur actif, micro du téléphone actif et en envoi. */
+export const encoderAudioEtat = (hautParleur, micro, opus = false) =>
+  Uint8Array.of(T_AUDIO_ETAT, (hautParleur ? AUDIO_BIT.HAUT_PARLEUR : 0) | (micro ? AUDIO_BIT.MICRO : 0) | (opus ? AUDIO_BIT.OPUS : 0));
+export function decoderAudioEtat(trame) {
+  if (!trame || trame[0] !== T_AUDIO_ETAT || trame.length < 2) return null;
+  return { hautParleur: (trame[1] & AUDIO_BIT.HAUT_PARLEUR) !== 0, micro: (trame[1] & AUDIO_BIT.MICRO) !== 0, opus: (trame[1] & AUDIO_BIT.OPUS) !== 0 };
+}
+
 // Sous-commandes vidéo « pro » (poste -> téléphone, T_VIDEO) : [6, zoom×10] [7, 0|1] torche, [8, 0|1] mise au point verrouillée,
 // [9, 2×EV+8] exposition (demi-pas). Le téléphone borne chaque valeur à ce que sa caméra sait faire.
 export const VIDEO = { ZOOM: 6, TORCHE: 7, MISE: 8, EXPOSITION: 9 };

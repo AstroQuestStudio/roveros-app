@@ -5,9 +5,12 @@
 //   3. si la liaison avec le relais se coupe, le téléphone arrête le rover (3 STOP) et se reconnecte.
 
 import { SessionMqtt } from './relais-mqtt.js';
-import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille } from './relais-regles.js';
+import { autoriserVersRover, VeilleurSilence, T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, decoderDistanceSuivi, ETAT_RELAIS, decoderZoom, decoderExposition, decoderTaille, T_SON, T_AUDIO, decoderSon, decoderAudio, encoderAudioEtat } from './relais-regles.js';
 import { EmetteurVideo } from './relais-video.js';
 import { encoderStop, T } from './protocole.js';
+import { RELAIS_MQTT } from './mqtt-mini.js';
+import { SortieAudio, EmissionMicro, LectureVoix, SemiDuplex, opusDisponible } from './micro-pc.js';
+import { LecteurSonsTel } from './sons-rover.js';
 
 const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie (la liaison ne suit pas)
 
@@ -33,6 +36,18 @@ export class Relais extends EventTarget {
     this._transport = null;
     this.emetteur = null;
     this._dernierDuPC = 0;
+    // Son (voix et banque de sons). Tout est coupé au départ : haut-parleur et micro sont des interrupteurs du téléphone.
+    this.sortie = new SortieAudio();
+    this.sons = new LecteurSonsTel({ sortie: this.sortie });
+    this.semi = new SemiDuplex(0.4); // pendant la voix du PC, le micro du téléphone ne renvoie pas le son
+    this.sessionAudio = null;
+    this.voix = null;
+    this.micro = null;
+    this.haut = false; // haut-parleur du rover (interrupteur du téléphone)
+    this.micOn = false; // micro du rover (interrupteur du téléphone, jamais activé à distance)
+    this.ecoute = false; // le PC écoute-t-il le micro du téléphone ? (demandé par le PC)
+    this.opusOk = false;
+    this._opusPret = opusDisponible().then((v) => { this.opusOk = v; }); // Opus décodé et encodé ici ? (sinon µ-law)
   }
 
   /** Se connecte au relais avec ce code et attend le PC. */
@@ -89,6 +104,7 @@ export class Relais extends EventTarget {
   _relaisPerdu() {
     if (this.etat === 'arrete') return;
     this.suivi?.desactiver('liaison avec le relais perdue');
+    this._couperAudio('liaison avec le relais perdue');
     this._arreterRover(3);
     this._retirerEcouteurs();
     clearInterval(this._minuterie);
@@ -108,6 +124,9 @@ export class Relais extends EventTarget {
     if (this.etat !== 'actif') { this.etat = 'actif'; this._signaler('PC connecté : il pilote le rover.'); }
     if (trame[0] === T_VIDEO) { this._commandeVideo(trame); return; }
     if (trame[0] === T_SUIVI) { this._commandeSuivi(trame); return; } // jamais transmis au rover
+    if (trame[0] === T_SON) { this._commandeSon(trame); return; } // banque de sons : jamais transmis au rover
+    if (trame[0] === T_AUDIO) { this._commandeAudio(trame); return; } // voix : jamais transmis au rover
+    if (trame[0] === T.URGENCE) this._couperAudio("arrêt d'urgence du PC");
     // Le PC reprend la main (manette, arrêt, urgence) : le suivi s'arrête avant que la commande ne parte.
     if ((trame[0] === T.MANETTE || trame[0] === T.STOP || trame[0] === T.URGENCE) && this.suivi?.actif) this.suivi.desactiver('commande du PC');
     if (trame[0] === T_HELLO) { this._direEtatRover(); return; } // le poste vient d'arriver : il attend l'état du rover
@@ -177,14 +196,134 @@ export class Relais extends EventTarget {
     if (this.etat === 'actif' && this._dernierDuPC && this.horloge() - this._dernierDuPC > 8000) {
       this._dernierDuPC = 0;
       this.etat = 'attente';
+      this._couperAudio('PC silencieux depuis 8 s');
       this._signaler('Le PC ne répond plus depuis 8 s : reconnexion, en attente…');
       this.session.reconnecter();
     }
     if (this.veilleur.verifier(this.horloge())) {
+      this._couperAudio('le PC ne répond plus');
       this._arreterRover(1);
       this.session.envoyer(Uint8Array.of(T_RELAIS, ETAT_RELAIS.ARRET_SILENCE));
       this._signaler('Le PC ne répond plus : le rover est arrêté.');
     }
+  }
+
+  // -- Son : banque de sons et voix, dans les deux sens. Tout est coupé au départ ; les interrupteurs sont sur le téléphone. --
+
+  /** Haut-parleur du rover (interrupteur du téléphone). À appeler depuis un clic : le navigateur autorise alors le son. */
+  async reglerHautParleur(on) {
+    this.haut = !!on;
+    if (this.haut) {
+      if (!this.sortie.assurer()) { this._signaler('Haut-parleur indisponible : ce navigateur ne sait pas jouer le son.'); this.haut = false; }
+      else {
+        await this._opusPret;
+        await this.sons.charger();
+        this.sons.precharger(this.sortie.ctx).catch(() => {}); // les sons sont décodés d'avance : lecture immédiate
+      }
+    } else { this.voix?.annuler(); this.sons.arreter(); }
+    this._etatAudio();
+  }
+
+  /** Micro du rover (interrupteur du téléphone) : le micro s'ouvre ici, dans le clic ; il n'envoie que si le PC écoute. */
+  async reglerMicro(on) {
+    if (!on) {
+      this.micOn = false;
+      this.micro?.arreter();
+      this.micro = null;
+      this._etatAudio();
+      return;
+    }
+    await this._opusPret;
+    this.micOn = true;
+    if (!this.micro) {
+      this.micro = new EmissionMicro({
+        envoyer: (p) => this.sessionAudio?.envoyer(p),
+        estEnvoiPermis: () => this.ecoute && !!this.sessionAudio?.ouvert,
+        opus: this.opusOk,
+        semiDuplex: this.semi,
+      });
+    }
+    try { await this.micro.demarrer(this.sortie); } catch (e) {
+      this.micOn = false;
+      this.micro = null;
+      this._signaler(`Micro du rover indisponible : ${e?.message ?? e}`);
+    }
+    this._etatAudio();
+  }
+
+  /** Volume du téléphone (0…1) : plafond, le PC ne peut que le baisser. */
+  reglerVolume(v) { this.sortie.reglerVolume(v); }
+
+  /** Écran caché (téléphone verrouillé, autre application) : le micro du téléphone se coupe, par précaution. */
+  surVisibilite(cachee) { if (cachee && this.micOn) this.reglerMicro(false); }
+
+  /** Coupure immédiate de tout le son (liaison perdue, arrêt d'urgence, PC silencieux, relais arrêté). Interrupteurs remis à « coupé ». */
+  _couperAudio(raison) {
+    const avant = this.haut || this.micOn || !!this.sessionAudio || !!this.voix;
+    this.ecoute = false;
+    this.haut = false;
+    this.micOn = false;
+    this.micro?.arreter();
+    this.micro = null;
+    this.sons.arreter();
+    this.voix?.arreter();
+    this.voix = null;
+    this.sessionAudio?.fermer();
+    this.sessionAudio = null;
+    if (avant) { this._signaler(`Son coupé : ${raison}.`); this._etatAudio(); }
+  }
+
+  /** Le PC ouvre la voie audio (écoute ou parole) : une session MQTT propre, sur le relais demandé. */
+  async _ouvrirAudio(indice) {
+    if (this.sessionAudio) return;
+    const session = new SessionMqtt({ role: 'telephone', flux: 'audio', relais: [RELAIS_MQTT[indice] ?? RELAIS_MQTT[0]] });
+    this.sessionAudio = session;
+    await this._opusPret;
+    if (this.sessionAudio !== session) return; // fermée entre-temps
+    this.voix = new LectureVoix({ sortie: this.sortie, opus: this.opusOk, semiDuplex: this.semi });
+    await this.voix.demarrer();
+    session.addEventListener('trame', (ev) => { if (this.haut) this.voix?.recevoir(ev.detail); });
+    session.addEventListener('ouvert', () => this._etatAudio());
+    session.addEventListener('ferme', () => this._etatAudio());
+    session.demarrer(this.code).catch(() => {});
+    this._etatAudio();
+  }
+
+  _fermerAudio() {
+    this.ecoute = false;
+    this.sessionAudio?.fermer();
+    this.sessionAudio = null;
+    this.voix?.arreter();
+    this.voix = null;
+    this._etatAudio();
+  }
+
+  /** Ordres du PC : [0xF6, 1, relais] ouvrir, [0xF6, 0] fermer, [0xF6, 2, 0|1] écouter le micro du téléphone. */
+  _commandeAudio(trame) {
+    const a = decoderAudio(trame);
+    if (!a) return;
+    if (a.action === 'ouvrir') this._ouvrirAudio(a.indice);
+    else if (a.action === 'fermer') this._fermerAudio();
+    else if (a.action === 'ecoute') { this.ecoute = a.on; this._etatAudio(); }
+  }
+
+  /** Ordres de la banque de sons : jouer (identifiant), arrêter, volume demandé. Le son se joue depuis le cache du téléphone. */
+  _commandeSon(trame) {
+    const s = decoderSon(trame);
+    if (!s) return;
+    if (s.action === 'arreter') this.sons.arreter();
+    else if (s.action === 'volume') this.sons.reglerDemande(s.gain);
+    else if (s.action === 'jouer') {
+      if (!this.haut) { this._signaler('Son ignoré : haut-parleur du rover coupé sur le téléphone.'); return; }
+      this.sons.jouer(s.id, { enPlus: s.enPlus }).then((ok) => { if (!ok) this._signaler(`Son « ${s.id} » introuvable sur le téléphone.`); }).catch(() => {});
+    }
+  }
+
+  /** Dit au PC ce qui est en service ici (haut-parleur, micro en envoi, décodage Opus). Ne concerne que la voix. */
+  _etatAudio() {
+    const envoi = !!(this.micOn && this.ecoute && this.sessionAudio?.ouvert && this.micro?.enCours);
+    this.session.envoyer(encoderAudioEtat(this.haut, envoi, this.opusOk));
+    this.dispatchEvent(new CustomEvent('audio', { detail: { haut: this.haut, micOn: this.micOn, envoi, ecoute: this.ecoute, opus: this.opusOk, sons: this.sons.sons.length } }));
   }
 
   _arreterRover(n = 3) {
@@ -204,6 +343,7 @@ export class Relais extends EventTarget {
   /** L'utilisateur arrête le relais. */
   arreter() {
     if (this.etat === 'arrete') return;
+    this._couperAudio('relais arrêté');
     this._arreterRover(3);
     this._retirerEcouteurs();
     clearInterval(this._minuterie);

@@ -28,6 +28,8 @@ import { MesureLatence, EssaiQualiteLiaison } from './latence.js';
 import { HudVideo } from './hud-video.js';
 import { normaliser180 } from './lissage.js';
 import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patrouille.js';
+import { ControleurMicroPc } from './micro-pc.js';
+import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { initFigures } from './figures-panneau.js';
 import { PORTEE_ALLER_MAX } from './repere.js';
 import { diagnosticMateriel, aDiagnosticEtendu } from './materiel.js';
@@ -516,7 +518,7 @@ function utiliserTransport(transport) {
       majLigneEtat(S.etat);
     }
   };
-  transport.addEventListener('etat', (ev) => { if (S.transport === transport) surEtatLiaison(transport, ev.detail); });
+  transport.addEventListener('etat', (ev) => { if (S.transport === transport) { surEtatLiaison(transport, ev.detail); majBoutonsVoix(); if (ev.detail?.etat !== 'connecte') coupeAudioPc('liaison perdue'); } });
   transport.addEventListener('trame', (ev) => { if (S.transport === transport) surTrame(ev.detail); });
   transport.addEventListener('ecriture', (ev) => { if (S.transport !== transport) return; S.ecritureKo = !ev.detail.ok; noter(ev.detail.ok ? 'app' : 'err', ev.detail.ok ? 'Les commandes repartent' : 'Les écritures Bluetooth échouent : le rover ne reçoit plus les commandes', { toast: false }); majLigneEtat(S.etat); });
   if (transport.nom === 'demo' && journal.envois.type.subarray(0, Math.min(journal.envois.total, journal.envois.cap)).every((tp) => tp !== 0x01)) {
@@ -1259,6 +1261,7 @@ function envoyerUrgence(actif) {
 function declencherUrgence() {
   if (S.urgence.actif) return;
   courseJeu.arreter(performance.now());
+  coupeAudioPc("arrêt d'urgence"); // la voix et les sons s'arrêtent avant tout le reste
   demoJpo.urgence(); // avant le verrou : « mode arret » doit partir
   S.urgence.actif = true;
   S.urgence.essais = 0;
@@ -2416,6 +2419,7 @@ async function preparerRelais() {
   relais?.arreter();
   relais = new Relais(() => S.transport, { suivi: suiviCamera });
   autoriserCamera().then((c) => noterRelais('rl', { accordee: 'Caméra autorisée.', fictive: 'Caméra fictive (essai).', refusee: 'Caméra refusée : le PC ne verra pas la vidéo (autorisez-la dans les réglages du site).', absente: 'Aucune caméra trouvée.', indisponible: 'Caméra indisponible sur ce navigateur.' }[c]));
+  liePhone(relais);
   relais.addEventListener('etat', (ev) => {
     const d = ev.detail;
     noterRelais('rl', d.message);
@@ -2512,3 +2516,126 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 
 // Pour les curieux : l'objet est accessible depuis la console du navigateur (window.roveros).
 window.roveros = { S, carte, pilote, reglages };
+
+// ============================================================================
+// 11. Voix et sons : « Parler » et « Écouter » sur le PC, interrupteurs et volume sur le téléphone, banque de sons du PC
+// ============================================================================
+
+// Parler : appui maintenu sur le bouton, ou la touche M (la barre Espace reste l'arrêt franc du rover).
+const TOUCHE_PARLER = 'm';
+let microPc = null;
+let panneauSons = null;
+const sonsPc = new BanqueSonsPc();
+let phoneUiLiee = false;
+
+/** La voix ne passe que sur une liaison établie, et jamais pendant un arrêt d'urgence. */
+function voixPossible() {
+  return S.transport?.nom === 'relais' && S.transport.etat === 'connecte' && !S.urgence.actif;
+}
+
+function majBoutonsVoix() {
+  const ok = S.transport?.nom === 'relais' && S.transport.etat === 'connecte';
+  $('#btn-parler')?.toggleAttribute('disabled', !ok);
+  $('#btn-ecouter')?.toggleAttribute('disabled', !ok);
+}
+
+/** Coupe tout ce qui part du PC : voix émise, écoute, sons en cours sur le téléphone. */
+function coupeAudioPc(raison) {
+  microPc?.coupeTout(raison);
+  if (S.transport?.nom === 'relais') S.transport.arreterSons?.();
+  $('#btn-ecouter')?.setAttribute('aria-pressed', 'false');
+}
+
+function surEtatVoix(d) {
+  const parler = $('#btn-parler');
+  parler?.setAttribute('aria-pressed', String(d.parle));
+  parler?.classList.toggle('actif', d.parle);
+  $('#btn-ecouter')?.setAttribute('aria-pressed', String(d.ecoute));
+  const msgs = [];
+  if (d.parle && d.distant && !d.distant.hautParleur) msgs.push('haut-parleur du rover coupé sur le téléphone');
+  if (d.ecoute && d.distant && !d.distant.micro) msgs.push('micro du rover coupé sur le téléphone');
+  if (typeof d.raison === 'string' && d.raison.includes('indisponible')) msgs.push(d.raison);
+  $('#micro-etat').textContent = msgs.join(' · ');
+}
+
+function microPcCree() {
+  if (microPc && microPc.t === S.transport) return microPc;
+  microPc?.coupeTout('changement de liaison');
+  microPc = new ControleurMicroPc({ transport: S.transport, peutParler: voixPossible });
+  microPc.addEventListener('niveau', (ev) => { $('#micro-niveau-barre').style.width = `${Math.round(ev.detail.valeur * 100)}%`; });
+  microPc.addEventListener('etat', (ev) => surEtatVoix(ev.detail));
+  return microPc;
+}
+
+async function demarrerParole() {
+  if (!voixPossible()) { afficherToast('err', "Parler indisponible : liaison coupée ou arrêt d'urgence actif"); return; }
+  await microPcCree().appuyerParler();
+}
+
+function relacherParole() { microPc?.relacher('relâché'); }
+
+function ecouterRover() {
+  if (!voixPossible()) { afficherToast('err', "Écouter indisponible : liaison coupée ou arrêt d'urgence actif"); return; }
+  const c = microPcCree();
+  $('#btn-ecouter').setAttribute('aria-pressed', String(!c.ecouteVoulue));
+  c.ecouter(!c.ecouteVoulue);
+}
+
+const btnParler = $('#btn-parler');
+btnParler?.addEventListener('pointerdown', (ev) => {
+  ev.preventDefault();
+  btnParler.setPointerCapture?.(ev.pointerId);
+  demarrerParole();
+});
+btnParler?.addEventListener('pointerup', relacherParole);
+btnParler?.addEventListener('pointercancel', relacherParole);
+btnParler?.addEventListener('lostpointercapture', relacherParole);
+$('#btn-ecouter')?.addEventListener('click', ecouterRover);
+window.addEventListener('keydown', (ev) => {
+  if (String(ev.key).toLowerCase() !== TOUCHE_PARLER || ev.repeat || ev.target !== document.body) return;
+  demarrerParole();
+});
+window.addEventListener('keyup', (ev) => { if (String(ev.key).toLowerCase() === TOUCHE_PARLER) relacherParole(); });
+window.addEventListener('blur', () => coupeAudioPc('onglet sans focus'));
+document.addEventListener('visibilitychange', () => { if (document.hidden) coupeAudioPc('écran caché'); });
+
+/** Banque de sons du PC : un bouton par son, déclenché par identifiant. Refusée pendant un arrêt d'urgence. */
+async function montrerSons() {
+  await sonsPc.charger();
+  panneauSons?.dispose();
+  panneauSons = monterPanneauSons($('#sons-panneau'), {
+    sons: sonsPc.sons,
+    commandes: {
+      jouer: (id, enPlus) => {
+        if (S.urgence.actif) { afficherToast('err', "Arrêt d'urgence actif : son refusé"); return; }
+        if (S.transport?.nom === 'relais') S.transport.envoyerSon(id, enPlus);
+      },
+      arreter: () => { if (S.transport?.nom === 'relais') S.transport.arreterSons(); },
+      volume: (g) => { if (S.transport?.nom === 'relais') S.transport.volumeSons(g); },
+    },
+  });
+}
+montrerSons();
+
+/** Côté téléphone : interrupteurs du haut-parleur et du micro, volume, bandeau « Micro actif ». Une seule fois. */
+function liePhone(r) {
+  r.addEventListener('audio', (ev) => surEtatAudioTel(ev.detail));
+  if (phoneUiLiee) return;
+  phoneUiLiee = true;
+  $('#rl-haut')?.addEventListener('change', (ev) => relais?.reglerHautParleur(ev.target.checked));
+  $('#rl-micro')?.addEventListener('change', (ev) => relais?.reglerMicro(ev.target.checked));
+  $('#rl-volume')?.addEventListener('input', (ev) => relais?.reglerVolume(Number(ev.target.value) / 100));
+  $('#rl-code')?.addEventListener('input', () => { if (relais?.dernierEtatAudio) surEtatAudioTel(relais.dernierEtatAudio); });
+  document.addEventListener('visibilitychange', () => relais?.surVisibilite(document.hidden));
+}
+
+function surEtatAudioTel(d) {
+  if (d.haut !== undefined) $('#rl-haut').checked = d.haut;
+  $('#rl-micro').checked = !!d.micOn;
+  $('#rl-banniere').hidden = !d.envoi;
+  $('#rl-micro-note').textContent = d.micOn
+    ? (d.envoi ? "Le PC écoute en direct. Rien n'est enregistré." : "Micro ouvert : il n'envoie que lorsque le PC écoute.")
+    : "Micro coupé. Il ne s'ouvre que si vous l'activez ici.";
+  $('#rl-avert-code').hidden = !(d.micOn && $('#rl-code')?.value.trim() === '0001');
+  if (relais) relais.dernierEtatAudio = d;
+}
