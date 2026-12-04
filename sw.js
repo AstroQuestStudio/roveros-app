@@ -2,7 +2,7 @@
 // fonctionne hors ligne une fois ouverte. Stratégie : réseau d'abord (la dernière version, toujours), cache en secours.
 // Quand vous modifiez un fichier, changez VERSION ci-dessous (et js/version.js : un test vérifie qu'ils concordent).
 
-const VERSION = 'roveros-v46';
+const VERSION = 'roveros-v47';
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/bord.js', 'js/carte.js', 'js/faux-rover.js', 'js/figures.js', 'js/figures-panneau.js', 'js/firmware.js', 'js/icones.js', 'js/inclinaison.js',
