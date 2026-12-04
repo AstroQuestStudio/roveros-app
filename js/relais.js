@@ -13,7 +13,7 @@ import { SortieAudio, EmissionMicro, LectureVoix, SemiDuplex, opusDisponible, CO
 
 // Stockage local (préférences du téléphone) : peut être indisponible (navigation privée, données bloquées).
 function stockage() { try { return globalThis.localStorage ?? null; } catch { return null; } }
-import { LecteurSonsTel } from './sons-rover.js';
+import { LecteurSonsTel, FiltreSons } from './sons-rover.js';
 
 const TAILLE_MAX_EN_ATTENTE = 48 * 1024; // au-delà, on jette la télémétrie (la liaison ne suit pas)
 
@@ -42,6 +42,7 @@ export class Relais extends EventTarget {
     // Son (voix et banque de sons). Tout est coupé au départ : haut-parleur et micro sont des interrupteurs du téléphone.
     this.sortie = new SortieAudio();
     this.sons = new LecteurSonsTel({ sortie: this.sortie });
+    this._filtreSons = new FiltreSons(); // anti-spam : même id < 600 ms, 4 sons par seconde au plus
     this.semi = new SemiDuplex(0.4); // pendant la voix du PC, le micro du téléphone ne renvoie pas le son
     this.sessionAudio = null;
     this.voix = null;
@@ -388,6 +389,10 @@ export class Relais extends EventTarget {
     if (s.action === 'arreter') this.sons.arreter();
     else if (s.action === 'volume') this.sons.reglerDemande(s.gain);
     else if (s.action === 'jouer') {
+      const r = this._filtreSons.accepter(s.id, s.enPlus);
+      const env = this.session.dernierEnvoi ?? {};
+      this._signaler(`son TEL id=${s.id}${s.enPlus ? ' (en plus)' : ''} relais=${env.relais ?? '?'} seq=${env.seq ?? '?'} epoque=${env.epoque ?? '?'} ${r.ok ? 'accepte' : 'ignore ' + r.raison}`);
+      if (!r.ok) return; // doublon de moins de 600 ms ou plus de 4 sons par seconde
       if (!this.haut) { this._signaler('Son ignoré : haut-parleur du rover coupé sur le téléphone.'); return; }
       this.sons.jouer(s.id, { enPlus: s.enPlus }).then((ok) => { if (!ok) this._signaler(`Son « ${s.id} » introuvable sur le téléphone.`); }).catch(() => {});
     }

@@ -143,6 +143,7 @@ export class SessionMqtt extends EventTarget {
     this._ordreVus.push(seq);
     if (this._ordreVus.length > FENETRE_DOUBLONS) this._vus.delete(this._ordreVus.shift());
     this.dernierRelais = indice;
+    this.dernierEnvoi = { seq, epoque, relais: indice };
     this.dispatchEvent(new CustomEvent('trame', { detail: octets.subarray(3) }));
   }
 
@@ -182,6 +183,10 @@ export class SessionMqtt extends EventTarget {
   }
 
   get enAttente() { return Math.max(0, ...this.canaux.map((c) => (c.ouvert ? c.canal.enAttente : 0))); }
+
+  /** Numéro de séquence du prochain message émis, et époque de cette session (journal des ordres de son). */
+  get seqProchain() { return (this._seq + 1) & 0xffff; }
+  get epoque() { return this._epoque; }
 
   /**
    * Envoi de la voix (double flux) : jamais empilé. Si plus de 300 ms d'audio attendent dans le socket, le paquet est jeté

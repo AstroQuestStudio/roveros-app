@@ -10,6 +10,7 @@ import { T_RELAIS, T_HELLO, T_VIDEO, T_VIDEO_INFO, T_SUIVI, SUIVI, ETAT_RELAIS, 
 import { RecepteurVideo } from './relais-video.js';
 import { RELAIS_MQTT } from './mqtt-mini.js';
 import { SEUIL_COMMANDES_OCTETS } from './micro-pc.js';
+import { FiltreSons } from './sons-rover.js';
 
 export class TransportRelais extends Transport {
   constructor() {
@@ -34,6 +35,8 @@ export class TransportRelais extends Transport {
     this._ecouteAudio = false;
     this._cadenceN = 0;
     this._cadenceT0 = performance.now();
+    this._filtreSons = new FiltreSons();
+    this.journalSons = []; // dernières lignes du journal des ordres de son (200 au plus)
 
   }
 
@@ -202,7 +205,22 @@ export class TransportRelais extends Transport {
   relaisAudio() { return this._indiceAudio ?? this.session.relaisPourAudio(this._indiceVideo ?? null); }
 
   /** Banque de sons : un ordre court (identifiant), ou arrêt, ou volume demandé. Rien ne passe par la voie audio. */
-  envoyerSon(id, enPlus = false) { this.session.envoyer(encoderSonJouer(id, enPlus)); }
+  /** Ordre « jouer le son » : filtré (doublon de 600 ms, plafond de 4 par seconde) et journalisé, une ligne par ordre. */
+  envoyerSon(id, enPlus = false) {
+    const r = this._filtreSons.accepter(id, enPlus);
+    this._journaliserSon({ id, enPlus, seq: this.session.seqProchain, epoque: this.session.epoque, relais: this.relaisAudio(), r, sens: 'PC' });
+    if (!r.ok) return false;
+    this.session.envoyer(encoderSonJouer(id, enPlus));
+    return true;
+  }
+
+  _journaliserSon({ id, enPlus, seq, epoque, relais, r, sens }) {
+    const ligne = `son ${sens} id=${id}${enPlus ? ' (en plus)' : ''} relais=${relais} seq=${seq} epoque=${epoque} ${r.ok ? 'envoye' : 'ignore ' + r.raison}`;
+    this.journalSons.push(ligne);
+    if (this.journalSons.length > 200) this.journalSons.shift();
+    console.info(`[roveros] ${ligne}`);
+    this.dispatchEvent(new CustomEvent('journalson', { detail: ligne }));
+  }
   arreterSons() { this.session.envoyer(encoderSonArreter()); }
   volumeSons(gain) { this.session.envoyer(encoderSonVolume(gain)); }
   /** Écran du téléphone : noir (true) ou allumé (false). Le téléphone peut refuser le noir (urgence, réglage caméra, mode local). */

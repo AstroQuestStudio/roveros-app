@@ -218,7 +218,37 @@ export class LecteurSonsTel extends EventTarget {
  * arreter(), volume(gain) }. `stockage` : localStorage (ou équivalent) pour les favoris. Renvoie { dispose }.
  * Le libellé « en lecture » est indicatif : le PC ne reçoit pas de confirmation de lecture ; il suit la durée du son.
  */
-export function monterPanneauSons(racine, { sons: tous, stockage = globalThis.localStorage, commandes, doc = globalThis.document }) {
+export const FENETRE_DOUBLON_MS = 600; // le même son n'est pas relancé pendant 600 ms (sauf « en plus » explicite)
+export const PLAFOND_SONS_PAR_S = 4; // plafond d'ordres de son par seconde, au total
+
+/**
+ * Anti-spam des ordres de son, identique côté PC (avant l'envoi) et côté téléphone (avant la lecture). Horloge injectée.
+ * accepter(id, enPlus) -> { ok, raison } où raison vaut 'doublon' ou 'cadence' quand l'ordre est refusé.
+ */
+export class FiltreSons {
+  constructor({ horloge = () => performance.now(), fenetreMs = FENETRE_DOUBLON_MS, plafondParS = PLAFOND_SONS_PAR_S } = {}) {
+    this.horloge = horloge;
+    this.fenetreMs = fenetreMs;
+    this.plafondParS = plafondParS;
+    this.dernier = new Map();
+    this.instants = [];
+  }
+
+  accepter(id, enPlus = false) {
+    const t = this.horloge();
+    if (!enPlus) {
+      const d = this.dernier.get(id);
+      if (d !== undefined && t - d < this.fenetreMs) return { ok: false, raison: 'doublon' };
+    }
+    this.instants = this.instants.filter((x) => t - x < 1000);
+    if (this.instants.length >= this.plafondParS) return { ok: false, raison: 'cadence' };
+    this.instants.push(t);
+    this.dernier.set(id, t);
+    return { ok: true, raison: '' };
+  }
+}
+
+export function monterPanneauSons(racine, { sons: tous, stockage = globalThis.localStorage, commandes, doc = globalThis.document, peutRaccourci = () => true }) {
   const sons = tous.filter((s) => s.id !== TIR_ID);
   let favoris = lireFavoris(stockage);
   let minuterie = null;
@@ -283,7 +313,9 @@ export function monterPanneauSons(racine, { sons: tous, stockage = globalThis.lo
   const clavier = (ev) => {
     if (ev.repeat) return;
     if (ev.key === 'Escape') { commandes.arreter(); afficherEnCours(null); return; }
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) return; // une combinaison n'est jamais un raccourci de son
     if (toucheEditable(doc.activeElement)) return; // un champ de saisie a le focus : on ne déclenche rien
+    if (!peutRaccourci()) return; // raccourcis seulement quand le panneau est ouvert ou sur l'écran de pilotage
     if (/^[1-9]$/.test(ev.key)) {
       const son = touches().get(ev.key);
       if (son) declencher(son);
