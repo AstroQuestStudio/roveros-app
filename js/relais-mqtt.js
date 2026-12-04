@@ -145,10 +145,10 @@ export class SessionMqtt extends EventTarget {
 
   /**
    * Le relais le plus adapté à la VIDÉO : un de ceux qui ont déjà livré des trames (les deux appareils y sont), dans l'ordre
-   * HiveMQ, Mosquitto, puis EMQX en dernier (mesuré : EMQX plafonne à ~10 messages/s par client, HiveMQ encaisse 3 Mbit/s).
+   * HiveMQ, notre relais (VPS), Mosquitto, puis EMQX en dernier (mesuré : EMQX plafonne à ~10 messages/s par client, HiveMQ encaisse 3 Mbit/s).
    */
   relaisPourVideo() {
-    for (const i of [0, 2, 1]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
+    for (const i of [0, 3, 2, 1]) if (i < this.relais.length && this.arrivees[i] > 0) return i;
     return 0;
   }
 

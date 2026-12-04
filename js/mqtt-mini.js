@@ -8,6 +8,8 @@ export const RELAIS_MQTT = [
   'wss://broker.hivemq.com:8884/mqtt',
   'wss://broker.emqx.io:8084/mqtt',
   'wss://test.mosquitto.org:8081/',
+  // Relais PERSONNEL (serveur AstroQuest, Mosquitto derrière Caddy) : pas de limite de débit ni de bannissement des relais publics
+  'wss://46-224-170-108.sslip.io/mqtt',
 ];
 
 const T = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, SUBSCRIBE: 8, SUBACK: 9, PINGREQ: 12, PINGRESP: 13 };

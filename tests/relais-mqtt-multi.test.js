@@ -19,7 +19,7 @@ test('contrôle : la même trame arrivée par trois relais n\'est livrée qu\'un
   s._recevoir(avecSeq(2, 0x81, 8), 0);
   assert.deepEqual(recues, [[0x81, 7], [0x81, 8]]);
   assert.equal(s.dernierRelais, 0, 'le relais qui a livré la dernière trame sert de relais vidéo');
-  assert.deepEqual(s.arrivees, [2, 1, 1]);
+  assert.deepEqual(s.arrivees, [2, 1, 1, 0]);
 });
 
 test('contrôle : une trame trop courte est ignorée, la fenêtre de doublons est bornée', () => {
@@ -61,6 +61,8 @@ test('relais de la vidéo : HiveMQ d abord, Mosquitto ensuite, EMQX (plafonné) 
   assert.equal(s.relaisPourVideo(), 2);
   s.arrivees = [5, 50, 20];
   assert.equal(s.relaisPourVideo(), 0);
+  s.arrivees = [0, 50, 20, 9];
+  assert.equal(s.relaisPourVideo(), 3, 'notre relais (VPS) passe avant Mosquitto public et EMQX');
 });
 
 test('reconnexion : délais croissants avec un peu de hasard, plafonnés à 30 s, jamais de rafale', () => {
