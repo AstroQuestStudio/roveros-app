@@ -8,6 +8,9 @@
   <meta name="theme-color" content="#07080d">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RoverOS">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="icones/icone.svg">
   <link rel="apple-touch-icon" href="icones/icone-192.png">
@@ -743,7 +746,7 @@
     </button>
     <button type="button" class="choix" id="cx-poste">
       <span class="choix-ico" data-icone="reseau"></span>
-      <span class="choix-textes"><strong>Poste de contrôle (PC)</strong><small>Piloter le rover par un téléphone relais posé dessus, en Wi-Fi</small></span>
+      <span class="choix-textes"><strong>Poste de contrôle (PC, iPhone, tablette)</strong><small>Piloter le rover par un téléphone relais posé dessus, en Wi-Fi</small></span>
     </button>
     <button type="button" class="choix" id="cx-relais" hidden>
       <span class="choix-ico" data-icone="reseau"></span>
@@ -789,12 +792,13 @@
       <h2 id="ps-titre">Poste de contrôle</h2>
       <button type="button" class="btn-icone" id="ps-fermer" aria-label="Fermer"></button>
     </div>
-    <p class="note">Pilotez le rover depuis ce PC, à travers le téléphone posé dessus (déjà connecté au rover, « Relayer vers un PC » lancé).</p>
+    <p class="note">Pilotez le rover depuis cet appareil (PC, iPhone, tablette), à travers le téléphone posé dessus (déjà connecté au rover, « Relayer vers un PC » lancé).</p>
     <label class="champ-code">Code (le même sur le téléphone)
       <input id="ps-code" type="text" inputmode="numeric" maxlength="12" value="0001" autocomplete="off" spellcheck="false">
     </label>
     <button type="button" class="bouton plein" id="ps-connecter">Connecter</button>
     <p class="statut-relais" id="ps-etat" role="status">Prêt.</p>
+    <ul class="limites-poste" id="ps-limites" hidden></ul>
     <ol class="journal-relais" id="ps-journal" aria-label="Déroulement"></ol>
   </dialog>
 
