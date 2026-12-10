@@ -15,6 +15,9 @@ export const PRECISION = {
   D_MAX: 10, // m
   T_MAX: 120, // s
   V_MAX_FRACTION: 0.95, // vitesse demandée au plus 95 % de la vitesse max
+  RECUL_MAX: 0.08, // m : si le rover recule de plus que cela, les moteurs sont à l'envers (ou autre souci) : arrêt
+  LATERAL_MAX: 0.4, // m : dérive latérale qui ne permet plus de parler de ligne droite : arrêt
+  CAP_MAX: 25, // degrés : le rover a tourné : arrêt
 };
 
 /** Contrôle des entrées : renvoie { ok, d, t, v } ou { ok: false, raison }. */
@@ -87,7 +90,10 @@ export class EssaiPrecision {
     if (refus) { this._fin(refus); return; }
     const m = this.mesurer();
     if (!m || !(this.horloge() - m.t <= PRECISION.INFO_MAX_MS)) { this._fin('mesure du rover perdue'); return; }
-    const { s } = projeter(this.depart, m);
+    const { s, lat } = projeter(this.depart, m);
+    if (s < -PRECISION.RECUL_MAX) { this._fin('le rover recule : sens des moteurs inversé ?', m); return; }
+    if (Math.abs(lat) > PRECISION.LATERAL_MAX) { this._fin('dérive latérale trop grande', m); return; }
+    if (Math.abs(m.cap - this.depart.cap) > PRECISION.CAP_MAX) { this._fin('le rover a tourné', m); return; }
     if (s >= this.d - this.v * PRECISION.AVANCE_S) { this._fin('arrivé', m); return; }
     if (tau > this.T + PRECISION.TIMEOUT_S) { this._fin('délai dépassé', m); return; }
     const cible = this.d * Math.min(1, tau / this.T);
