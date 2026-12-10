@@ -31,6 +31,7 @@ import { Patrouille, MAX_POINTS, MIN_POINTS, PORTEE_PATROUILLE } from './patroui
 import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, toucheEditable, lireSensibilite, ecrireSensibilite, listerMicros, lireMicro, ecrireMicro, lireVolumeVoix } from './micro-pc.js';
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
+import { EssaiPrecision, monterPrecision } from './precision.js';
 import { EcranNoir, monterVoile, lireReglageAuto, ecrireReglageAuto, DELAI_REGLAGE_CAMERA_MS } from './ecran-noir.js';
 import { initFigures } from './figures-panneau.js';
 import { PORTEE_ALLER_MAX } from './repere.js';
@@ -2803,6 +2804,19 @@ const recul = new Recul({
 });
 pilote.surManuel = () => recul.annuler('commande du pilote'); // doigt, clavier, manette, arrêt : le recul s'arrête aussitôt
 setInterval(() => recul.tick(performance.now()), 20);
+
+// Test de précision : X m en T s, ligne droite en boucle fermée sur la position estimée du rover (precision.js)
+const essaiPrecision = new EssaiPrecision({
+  mesurer: () => (S.leger || !S.etat || !Number.isFinite(S.etat.x) ? null : { x: S.etat.x, y: S.etat.y, cap: S.etat.cap, t: S.tEtat ?? -Infinity }),
+  appliquer: (y) => pilote.maj('sons', { x: 0, y, w: 0 }),
+  garde: () => (S.urgence.actif ? "arrêt d'urgence" : !S.transport?.connecte ? 'liaison coupée' : null),
+  vmax: () => PREF.vitesse,
+  surFin: (r) => noter('info', `Précision : ${r.raison}, ${Number.isFinite(r.avance) ? r.avance.toFixed(3) : '?'} m sur ${r.demande.d} m`),
+});
+const surManuelAvant = pilote.surManuel;
+pilote.surManuel = () => { surManuelAvant?.(); essaiPrecision.annuler('commande du pilote'); };
+setInterval(() => essaiPrecision.tick(), 50);
+monterPrecision(document, { essai: essaiPrecision, ancre: document.getElementById('btn-ecran-tel'), surMessage: (m) => afficherToast('err', m) });
 
 /** Le tir : le son part toujours (sauf arrêt d'urgence) ; le recul part seulement si la case est cochée et sans refus. */
 function tirer() {
