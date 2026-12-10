@@ -5,6 +5,7 @@ import {
   decoder, analyserLigne, AssembleurFragments, encoderTexte, encoderPing, encoderAller, encoderUrgence, encoderStop,
 } from './protocole.js';
 import { TransportBle, bluetoothDisponible } from './transport-ble.js';
+import { capacites, messageSansBluetooth, limitesPoste } from './capacites.js';
 import { TransportWs, normaliserUrlWs } from './transport-ws.js';
 import { TransportDemo, alimenterDemoJournal } from './transport-demo.js';
 import { TransportRelais } from './transport-relais.js';
@@ -154,7 +155,7 @@ function injecterIcones() {
     const taille = el.classList.contains('choix-ico') ? 24 : el.closest('.onglets, .tiroir-nav') ? 22 : 18;
     el.innerHTML = icone(el.dataset.icone, taille);
   });
-  const parId = { 'btn-zoom-plus': 'plus', 'btn-zoom-moins': 'moins', 'cx-fermer': 'fermer', 'jr-fermer': 'fermer' };
+  const parId = { 'btn-zoom-plus': 'plus', 'btn-zoom-moins': 'moins', 'cx-fermer': 'fermer', 'jr-fermer': 'fermer', 'ps-fermer': 'fermer', 'rl-fermer': 'fermer' };
   for (const [id, nom] of Object.entries(parId)) $(`#${id}`).insertAdjacentHTML('afterbegin', icone(nom, 22));
   $('#entete-batt-ico').innerHTML = icone('batterie', 18);
 }
@@ -2198,8 +2199,16 @@ window.addEventListener('appinstalled', () => { $('#btn-installer').hidden = tru
 const dlg = $('#dlg-connexion');
 function ouvrirConnexion() {
   const sansBle = !bluetoothDisponible();
+  // Sans Bluetooth web (iPhone, Firefox…) : on explique ce qui reste possible et on met « Poste de contrôle » en avant.
+  const sansBt = messageSansBluetooth(capacites());
+  if (sansBt) poserTexte($('#cx-sans-ble'), sansBt.texte);
   $('#cx-sans-ble').hidden = !sansBle;
   $('#cx-ble').disabled = sansBle;
+  const recommandePoste = sansBt?.recommande === 'poste';
+  $('#cx-poste').classList.toggle('choix-recommande', recommandePoste);
+  // L'option recommandée remonte juste sous le bandeau (sinon elle reste en bas de liste, sous le pli de l'écran du téléphone).
+  if (recommandePoste) $('#cx-sans-ble').after($('#cx-poste'));
+  else $('#cx-relais').before($('#cx-poste'));
   poserTexte($('#cx-version'), `Version de l'application : ${VERSION_APP}`);
   $('#cx-deconnecter').hidden = !(S.transport && S.transport.etat !== 'deconnecte');
   $('#cx-relais').hidden = !(S.transport?.connecte && S.transport.nom !== 'relais' && typeof RTCPeerConnection !== 'undefined');
@@ -2479,7 +2488,13 @@ function connecterPoste() {
   poserTexte($('#ps-etat'), 'Connexion…');
   t.rejoindre(codeSaisi('#ps-code'));
 }
-const ouvrirPoste = () => { fermerFeuilles(); fermerMenusFlottants(); ouvrirFeuille(dlgPoste); connecterPoste(); };
+function afficherLimitesPoste() {
+  const liste = $('#ps-limites');
+  const limites = limitesPoste(capacites());
+  liste.replaceChildren(...limites.map((texte) => { const li = document.createElement('li'); poserTexte(li, texte); return li; }));
+  liste.hidden = limites.length === 0;
+}
+const ouvrirPoste = () => { fermerFeuilles(); fermerMenusFlottants(); afficherLimitesPoste(); ouvrirFeuille(dlgPoste); connecterPoste(); };
 $('#cx-poste').addEventListener('click', ouvrirPoste);
 $('#mr-poste').addEventListener('click', ouvrirPoste);
 $('#ps-fermer').addEventListener('click', fermerFeuilles);
