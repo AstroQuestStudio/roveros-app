@@ -23,11 +23,11 @@ import {
   ETATS_MAJ, ERREURS_IMAGE, crc32, lireEnteteMaj, TAILLE_ENTETE_MAJ,
 } from './maj.js';
 
-export const MODES = ['manuel', 'chien', 'explorer', 'base', 'carre', 'glisse', 'danse', 'mur', 'slalom', 'calibrer', 'patrouille', 'arret'];
+export const MODES = ['manuel', 'chien', 'explorer', 'base', 'carre', 'glisse', 'danse', 'mur', 'slalom', 'calibrer', 'patrouille', 'arret', 'competition'];
 // rust100/src/systeme.rs:446
-export const MODES_RUST = ['manuel', 'aller', 'course', 'explorer', 'base', 'patrouille', 'chien', 'calibrer', 'autotest', 'demo'];
+export const MODES_RUST = ['manuel', 'aller', 'course', 'explorer', 'base', 'patrouille', 'chien', 'calibrer', 'autotest', 'demo', 'competition'];
 export const MODES_RUST_ANCIEN = ['manuel'];
-export const MODES_MICROPYTHON = ['manuel', 'base', 'autotest', 'calibrer', 'chien', 'danse', 'explorer', 'glisse', 'aller', 'slalom', 'mur', 'carre', 'patrouille', 'course'];
+export const MODES_MICROPYTHON = ['manuel', 'base', 'autotest', 'calibrer', 'chien', 'danse', 'explorer', 'glisse', 'aller', 'slalom', 'mur', 'carre', 'patrouille', 'course', 'competition'];
 
 const CELLULE = 0.06; // taille d'une case de la carte, en mètres (la carte couvre ±1,92 m)
 const RAYON = RAYON_CIRCONSCRIT; // cercle qui entoure le châssis réel (25 × 20 cm : voir gabarit.js)
@@ -138,6 +138,54 @@ const DEFAUTS = {
   reflexe: [1, 0, 1], // 1 = le rover ralentit et s'arrête devant ce que voit le sonar
   carte_on: [1, 0, 1], // 1 = la carte sert à ralentir près d'un obstacle
 };
+
+/**
+ * Déroulé simulé de la mission de compétition (démo) : lignes « mission … » datées en secondes depuis le départ.
+ * Mêmes lignes que le vrai rover. Rotation : a > 0 = à gauche (convention de la démo). Environ 41 s avec les défauts.
+ */
+export function planifierMission({ d1 = 3, attente = 10.4, dist1 = 0.3, dist2 = 0.1, vitesse = 0.3 } = {}) {
+  const ev = [];
+  const f = (x) => x.toFixed(2);
+  let t = 0;
+  const e = (texte, quand = t) => ev.push({ t: quand, texte });
+  const etape = (nom, extra = '') => e(`mission etape ${nom} t=${f(t)}${extra}`);
+  // Balayage de −60° à +60° par pas de 10° toutes les 0,3 s ; un mur frontal de largeur « demi » degrés.
+  const balayer = (nomObstacle, distance, demi) => {
+    const t0 = t;
+    let repere = false;
+    for (let k = 0; k < 13; k++) {
+      const a = -60 + 10 * k;
+      const d = Math.abs(a) <= demi ? distance : 0;
+      const quand = t0 + 0.3 * k;
+      e(`mission sonar a=${a} d=${f(d)}`, quand);
+      if (d > 0 && !repere) {
+        repere = true;
+        e(`mission etape ${nomObstacle} t=${f(quand)} d=${f(d)}`, quand);
+      }
+    }
+    t = t0 + 3.9;
+  };
+  const v = vitesse > 0 ? vitesse : 0.3;
+  etape('depart');
+  t += 0.5; etape('ligne_droite');
+  t += d1 / v; e(`mission mesure ligne d=${f(d1 + 0.01)} lat=0.01 cap=0.4`);
+  etape('immobile');
+  t += attente; e(`mission mesure immobile duree=${f(attente)} derive=0.01`);
+  etape('rotation');
+  t += 3; e('mission mesure rotation a=90.4');
+  etape('recherche1'); balayer('obstacle1', 0.92, 20);
+  etape('arret1'); t += 2.5;
+  etape('arret1_ok', ` d=${f(dist1)}`);
+  t += 0.5; etape('demi_tour');
+  t += 4; e('mission mesure demi_tour a=180.3');
+  etape('recherche2'); balayer('obstacle2', 0.55, 25);
+  etape('arret2'); t += 2;
+  etape('arret2_ok', ` d=${f(dist2)}`);
+  t += 0.3; etape('final');
+  t += 0.2; e(`mission fin t=${f(t)} ok`);
+  ev.sort((p, q) => p.t - q.t); // tri stable : l'ordre d'écriture est conservé à égalité
+  return { ev, duree: t };
+}
 
 export class FauxRover {
   /**
@@ -676,7 +724,28 @@ export class FauxRover {
   // ===== Comportements =====
 
   /** Arrête tout mouvement et tout comportement (STOP, urgence, manette qui reprend la main). */
+  /** Démarre la mission simulée : « mode competition [d1 attente dist1 dist2 vitesse] ». */
+  lancerCompetition(args) {
+    if (this.mission) { this.err('mission déjà en cours'); return; }
+    const v = args.map(Number);
+    if (v.some((x) => !(x > 0))) { this.err('mode competition : valeurs invalides'); return; }
+    const [d1 = 3, attente = 10.4, dist1 = 0.3, dist2 = 0.1, vitesse = 0.3] = v;
+    this.annuler();
+    this.mode = 'competition';
+    this.mission = { t0: this.t, ev: planifierMission({ d1, attente, dist1, dist2, vitesse }).ev, i: 0 };
+    this.avancerMission();
+  }
+
+  /** Émet les lignes de mission dont l'heure est passée ; à la fin du déroulé, retour au repos. */
+  avancerMission() {
+    const m = this.mission;
+    if (!m) return;
+    while (m.i < m.ev.length && this.t - m.t0 >= m.ev[m.i].t - 1e-9) { this.texte(m.ev[m.i].texte); m.i += 1; }
+    if (m.i >= m.ev.length) { this.mission = null; this.mode = 'manuel'; }
+  }
+
   annuler() {
+    if (this.mission) { this.texte(`mission fin t=${(this.t - this.mission.t0).toFixed(2)} echec arrêt demandé`); this.mission = null; }
     if (this.firmware === 'rust' && this.mode === 'demo') {
       this.evt('demo arrêtée : arrêt demandé'); // fausse démo : arrêt par le STOP existant
     } else if (this.firmware === 'rust' && (this.mode !== 'manuel' || this.but)) {
@@ -690,6 +759,7 @@ export class FauxRover {
   lancerMode(nom, args) {
     if (nom === 'arret' || nom === 'manuel') { this.annuler(); if (this.firmware !== 'rust') this.evt('arrêt'); return; }
     if (!nom || !this.modes.includes(nom)) { this.err(this.firmware === 'rust' ? 'mode indisponible' : `mode inconnu : ${nom}`); return; }
+    if (nom === 'competition') { this.lancerCompetition(args); return; }
     this.annuler();
     this.mode = nom;
     const cote = Number(args[0]);
@@ -1283,7 +1353,8 @@ export class FauxRover {
     this.t += dt;
     this.cycles += Math.round(dt * 200);
     this.majCible(dt);
-    let cmd = this.calculerCommande(dt);
+    this.avancerMission();
+    let cmd = this.mission ? { vx: 0, vy: 0, w: 0 } : this.calculerCommande(dt);
     cmd = this.appliquerSecurites(cmd);
     this.integrer(cmd, dt);
     this.recentrerFenetre();

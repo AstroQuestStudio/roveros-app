@@ -32,6 +32,7 @@ import { ControleurMicroPc, etatBoutonParler, lireModeParole, ecrireModeParole, 
 import { BanqueSonsPc, monterPanneauSons } from './sons-rover.js';
 import { Recul, fractionRecul, raisonRefusRecul, lireReculPref, ecrireReculPref } from './recul-tir.js';
 import { EssaiPrecision, monterPrecision } from './precision.js';
+import { Competition, monterCompetition, MODE_COMPETITION } from './competition.js';
 import { EcranNoir, monterVoile, lireReglageAuto, ecrireReglageAuto, DELAI_REGLAGE_CAMERA_MS } from './ecran-noir.js';
 import { initFigures } from './figures-panneau.js';
 import { PORTEE_ALLER_MAX } from './repere.js';
@@ -839,6 +840,7 @@ function noterDiagMaterielSiPret() {
 function surLigne(texte) {
   const texteComplet = assembleurFragments.pousser(texte);
   if (texteComplet === null) return;
+  competition.recevoirLigne(texteComplet);
   const l = analyserLigne(texteComplet);
   if (l.genre !== 'param' && l.genre !== 'champs' && l.genre !== 'journal_rover') reglages.ecrireConsole(texteComplet, 'entrant', l.genre);
   if (l.genre !== 'champs' && l.genre !== 'journal_rover') journal.noterTexte(performance.now(), texteComplet);
@@ -1073,7 +1075,8 @@ function appliquerProfilUI() {
 function rendreModes() {
   const grille = $('#modes-grille');
   grille.textContent = '';
-  const noms = S.modes.filter((n) => n !== 'manuel' && n !== 'demo'); // la démo a sa propre carte
+  // la démo a sa propre carte ; la compétition a son propre panneau (🏁), jamais un bouton ici (il lancerait sans formulaire)
+  const noms = S.modes.filter((n) => n !== 'manuel' && n !== 'demo' && n !== MODE_COMPETITION);
   $('#modes-vide').hidden = noms.length > 0;
   if (noms.length === 0) {
     poserTexte($('#modes-vide-texte'), S.modesRecus
@@ -2817,6 +2820,19 @@ const surManuelAvant = pilote.surManuel;
 pilote.surManuel = () => { surManuelAvant?.(); essaiPrecision.annuler('commande du pilote'); };
 setInterval(() => essaiPrecision.tick(), 50);
 monterPrecision(document, { essai: essaiPrecision, ancre: document.getElementById('btn-ecran-tel'), surMessage: (m) => afficherToast('err', m) });
+
+// Compétition notée (competition.js) : 🏁 après le 📏. Le départ passe par envoyerTexte (refusé en urgence) ;
+// le STOP va directement au transport, comme la démo JPO, pour rester possible pendant un arrêt d'urgence.
+const competition = new Competition({
+  envoyer: (texte) => envoyerTexte(texte),
+  arreter: () => {
+    if (!S.transport?.connecte) return false;
+    S.transport.envoyer(encoderStop());
+    S.transport.envoyer(encoderTexte('mode arret'));
+    return true;
+  },
+});
+monterCompetition(document, { competition, ancre: document.getElementById('btn-precision'), surMessage: (m) => afficherToast('err', m) });
 
 /** Le tir : le son part toujours (sauf arrêt d'urgence) ; le recul part seulement si la case est cochée et sans refus. */
 function tirer() {

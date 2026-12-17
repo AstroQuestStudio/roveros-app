@@ -225,7 +225,7 @@ test('faux rover : joue le firmware Rust complet (info, modes, materiel+acquisit
   assert.match(ligneInfo, /version=rust100-0\.1/);
   assert.match(ligneInfo, /nom=LODILABIDON/);
   // rust100/src/systeme.rs:446
-  assert.equal(ligneModes, 'modes manuel aller course explorer base patrouille chien calibrer autotest demo');
+  assert.equal(ligneModes, 'modes manuel aller course explorer base patrouille chien calibrer autotest demo competition');
 
   rover.recevoir(encoderTexte('materiel'));
   assert.ok(textes.some((t) => t.startsWith('materiel ') && t.includes('pile0=6388') && t.includes('code_ram=55252') && t.includes('raz=tension')));
@@ -283,7 +283,7 @@ test('faux rover : joue le firmware MicroPython (info, modes, materiel, nom, pro
   const ligneModes = textes.find((t) => t.startsWith('modes '));
   assert.match(ligneInfo, /version=0\.1\.1/);
   assert.match(ligneInfo, /nom=Rover-4538/);
-  assert.equal(ligneModes, 'modes manuel,base,autotest,calibrer,chien,danse,explorer,glisse,aller,slalom,mur,carre,patrouille,course');
+  assert.equal(ligneModes, 'modes manuel,base,autotest,calibrer,chien,danse,explorer,glisse,aller,slalom,mur,carre,patrouille,course,competition');
 
   rover.recevoir(encoderTexte('materiel'));
   const mat = textes.find((t) => t.startsWith('materiel '));

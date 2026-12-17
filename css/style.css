@@ -1128,3 +1128,31 @@ body.jpo-public #console { display: none !important; }
 .panneau-sons .sons-panneau { padding: 0 16px 8px; }
 .panneau-sons > .discret-bouton { margin: 4px 16px 0; }
 .rl-son { background: var(--ambre); color: #04201c; }
+
+/* ================= Compétition (competition.js) ================= */
+.cp .cp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-bottom: 12px; }
+.cp .cp-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--t2); }
+.cp .cp-form input { min-height: 44px; font: inherit; color: var(--t1); background: var(--s3); border: 1px solid var(--ligne); border-radius: 10px; padding: 8px 10px; }
+.cp .cp-form input:disabled { opacity: 0.5; }
+@media (max-width: 420px) { .cp .cp-form { grid-template-columns: 1fr; } }
+.cp-verif { list-style: none; margin: 0 0 12px; padding: 0; font-size: 14px; }
+.cp-verif li { padding: 3px 0; }
+.cp-verif .ok { color: var(--positif, #4ade80); }
+.cp-verif .ko { color: var(--negatif); }
+.cp-suivi { border-top: 1px solid var(--ligne); padding-top: 12px; }
+.cp-suivi h3 { margin: 0 0 8px; font-size: 16px; line-height: 24px; }
+.cp-chrono { margin: 0; font-size: 32px; line-height: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cp-frise { list-style: none; margin: 8px 0; padding: 0; font-size: 14px; }
+.cp-etape { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-left: 3px solid var(--ligne); color: var(--t3); }
+.cp-etape.fait { color: var(--t1); border-left-color: var(--positif, #4ade80); }
+.cp-etape.en_cours { color: var(--t1); border-left-color: var(--accent); background: var(--s3); font-weight: 600; }
+.cp-temps { color: var(--t2); white-space: nowrap; }
+.cp-polaire { display: block; width: 100%; max-width: 280px; height: auto; margin: 8px auto; }
+.cp-grille circle, .cp-grille line { fill: none; stroke: var(--ligne-2); stroke-width: 0.6; }
+.cp-balayage { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.cp-echo { fill: var(--negatif); }
+.cp-rover { fill: var(--t1); }
+.cp-mesures { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0; font-size: 14px; }
+.cp-mesures dt { color: var(--t2); }
+.cp-mesures dd { margin: 0; }
+.cp-stop { width: 100%; min-height: 56px; font-size: 17px; margin-top: 12px; }
