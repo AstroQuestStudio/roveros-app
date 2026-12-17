@@ -259,3 +259,114 @@ test('FauxRover : firmware sans compétition (ancien) : la mission est refusée'
   const textes = trames.filter((x) => x.type === 'texte').map((x) => x.texte);
   assert.ok(textes.some((l) => /mode indisponible/.test(l)), 'firmware ancien : pas de mission');
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Feuille de score (js/competition-score.js) : barème ligne par ligne, bornes, pénalités, historique tolérant, exports.
+// ---------------------------------------------------------------------------------------------------------------
+import { calculerScore, CRITERES, lireHistorique, ecrireHistorique, ajouterEssai, meilleureDesTrois, exporterCsv, exporterJson } from '../js/competition-score.js';
+
+/** Une run parfaite : tous les critères tenus, mission en 55 s. */
+const PARFAITE = {
+  depart: true, d: 3.0, lat: 1.5, arret: 10.4, rotation: 90, dist1: 30, dist1min: 28, demiTour: 180,
+  obstacle1: true, obstacle2: true, dist2: 10, duree: 55,
+};
+
+test('barème : tous les critères, bornes incluses, points par critère', () => {
+  assert.equal(CRITERES.reduce((s, c) => s + c.points, 0), 100, 'les critères valent 100 points au total');
+  const ok = (id, s) => CRITERES.find((c) => c.id === id).ok(s);
+  assert.equal(ok('parcours', { d: 3.05 }), true);
+  assert.equal(ok('parcours', { d: 3.06 }), false);
+  assert.equal(ok('deviation', { lat: -3 }), true);
+  assert.equal(ok('deviation', { lat: 3.1 }), false);
+  assert.equal(ok('depassement', { d: 3.02 }), true);
+  assert.equal(ok('depassement', { d: 3.03 }), false);
+  assert.equal(ok('arret10', { arret: 10 }), true);
+  assert.equal(ok('arret10', { arret: 11 }), true);
+  assert.equal(ok('arret10', { arret: 11.1 }), false);
+  assert.equal(ok('rotation', { rotation: -85 }), true, 'la rotation est comptée en valeur absolue');
+  assert.equal(ok('rotation', { rotation: 84 }), false);
+  assert.equal(ok('arret30', { dist1: 27, dist1min: 25 }), true);
+  assert.equal(ok('arret30', { dist1: 33, dist1min: 30 }), true);
+  assert.equal(ok('arret30', { dist1: 34, dist1min: 30 }), false);
+  assert.equal(ok('arret30', { dist1: 30, dist1min: 24.9 }), false, 'jamais sous 25 cm');
+  assert.equal(ok('arret30', { dist1: 30 }), false, 'sans la distance minimale : pas de point');
+  assert.equal(ok('demi_tour', { demiTour: 175 }), true);
+  assert.equal(ok('demi_tour', { demiTour: 186 }), false);
+  assert.equal(ok('arret_final', { dist2: 8 }), true);
+  assert.equal(ok('arret_final', { dist2: 12.1 }), false);
+  assert.equal(ok('arret_final', {}), false, 'mesure absente : jamais dans la tolérance');
+});
+
+test('calcul : run parfaite = 100 + bonus durée 30 ; bonus design à part ; mesures absentes = 0 point', () => {
+  const r = calculerScore(PARFAITE);
+  assert.equal(r.criteres, 100);
+  assert.equal(r.brut, 130);
+  assert.equal(r.total, 130);
+  assert.equal(calculerScore({ ...PARFAITE, design: true }).total, 150);
+  const vide = calculerScore({});
+  assert.equal(vide.criteres, 0);
+  assert.equal(vide.total, 0);
+  assert.equal(vide.lignes.filter((l) => l.categorie === 'critere').length, 11);
+  assert.ok(vide.lignes.filter((l) => l.categorie === 'critere').every((l) => l.points === 0));
+});
+
+test('bonus : pas de bonus de durée si un critère manque ; durée > 60 s : pas de bonus', () => {
+  assert.equal(calculerScore({ ...PARFAITE, duree: 60 }).lignes.find((l) => l.id === 'bonus_duree').points, 30, 'exactement 60 s compte');
+  assert.equal(calculerScore({ ...PARFAITE, duree: 60.1 }).lignes.find((l) => l.id === 'bonus_duree').points, 0);
+  assert.equal(calculerScore({ ...PARFAITE, lat: 5 }).lignes.find((l) => l.id === 'bonus_duree').points, 0, 'un critère manque');
+});
+
+test('pénalités : intervention −20, contact −15, dépassement −10 (d > 3,02), arrêt < 10 s −10, durée > 75 s −50', () => {
+  const pen = (s, id) => calculerScore(s).lignes.find((l) => l.id === id);
+  assert.equal(pen({ ...PARFAITE, intervention: true }, 'intervention').points, -20);
+  assert.equal(pen({ ...PARFAITE, contact: true }, 'contact').points, -15);
+  assert.equal(pen({ ...PARFAITE, d: 3.1 }, 'depassement_point').points, -10);
+  assert.equal(pen({ ...PARFAITE, arret: 9.9 }, 'arret_court').points, -10);
+  assert.equal(pen({ ...PARFAITE, duree: 75.5 }, 'duree_longue').points, -50);
+  assert.equal(pen(PARFAITE, 'intervention').points, 0, 'sans intervention : ligne à zéro');
+  assert.equal(calculerScore({ ...PARFAITE, intervention: true, contact: true }).total, 130 - 35);
+});
+
+test('échec (sortie de piste) : total 0 quel que soit le reste ; le total ne descend jamais sous 0', () => {
+  const echec = calculerScore({ ...PARFAITE, echec: true });
+  assert.equal(echec.echec, true);
+  assert.equal(echec.total, 0);
+  assert.equal(echec.brut, 130, 'le brut reste affiché');
+  const catastrophe = calculerScore({ duree: 90, intervention: true, contact: true, d: 4 });
+  assert.equal(catastrophe.brut < 0, true);
+  assert.equal(catastrophe.total, 0, 'plancher à 0');
+});
+
+test('historique : aller-retour, meilleure des 3 dernières, stockage absent ou en panne', () => {
+  const memoire = new Map();
+  const stock = { getItem: (k) => (memoire.has(k) ? memoire.get(k) : null), setItem: (k, v) => memoire.set(k, String(v)) };
+  let liste = [];
+  for (const total of [40, 90, 70, 60]) {
+    liste = ajouterEssai(liste, { d: 3 }, { total, brut: total, echec: false, criteres: 0, lignes: [] }, new Date(2026, 11, 17));
+  }
+  assert.deepEqual(liste.map((e) => e.id), [1, 2, 3, 4]);
+  assert.equal(meilleureDesTrois(liste), 90, 'parmi les 3 dernières : 90, 70, 60 -> 90');
+  assert.equal(meilleureDesTrois([]), null);
+  assert.equal(ecrireHistorique(liste, stock), true);
+  assert.equal(lireHistorique(stock).length, 4);
+  const panne = { getItem() { throw new Error('bloqué'); }, setItem() { throw new Error('plein'); } };
+  assert.deepEqual(lireHistorique(panne), [], 'lecture impossible : liste vide, sans erreur');
+  assert.equal(ecrireHistorique(liste, panne), false, 'écriture impossible : signalée, sans erreur');
+  memoire.set('roveros.competition.essais', '{pas du json');
+  assert.deepEqual(lireHistorique(stock), [], 'donnée corrompue : liste vide');
+  assert.deepEqual(lireHistorique(null), [], 'pas de stockage du tout');
+});
+
+test('exports : CSV à séparateur « ; » avec une tentative par ligne ; JSON relisible', () => {
+  const r = calculerScore({ ...PARFAITE, design: true });
+  const liste = ajouterEssai([], PARFAITE, r, new Date('2026-12-17T10:00:00Z'));
+  const csv = exporterCsv(liste).split('\n');
+  assert.equal(csv.length, 2, 'un en-tête et une tentative');
+  assert.equal(csv[0].split(';')[0], 'n');
+  assert.equal(csv[0].split(';').length, csv[1].split(';').length, 'même nombre de colonnes');
+  assert.equal(csv[1].split(';')[2], '150', 'total avec bonus design (+20)');
+  assert.equal(exporterCsv([]).split('\n').length, 1);
+  const json = JSON.parse(exporterJson(liste));
+  assert.equal(json.essais.length, 1);
+  assert.equal(json.essais[0].resultat.total, 150);
+});

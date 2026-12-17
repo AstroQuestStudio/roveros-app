@@ -5,6 +5,7 @@
 // avancent le temps à la main.
 
 import { analyserCles, analyserLigne } from './protocole.js';
+import { monterFeuilleScore } from './competition-score.js';
 
 export const MODE_COMPETITION = 'competition';
 
@@ -335,6 +336,11 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
   dlg.setAttribute('aria-labelledby', 'cp-titre');
   dlg.innerHTML = `
     <div class="feuille-tete"><h2 id="cp-titre">Compétition</h2><button type="button" class="bouton" id="cp-fermer">Fermer</button></div>
+    <nav class="cp-onglets" role="tablist" aria-label="Sections de la compétition">
+      <button type="button" role="tab" class="cp-onglet on" id="cp-t-mission" aria-controls="cp-p-mission" aria-selected="true">Mission</button>
+      <button type="button" role="tab" class="cp-onglet" id="cp-t-score" aria-controls="cp-p-score" aria-selected="false">Feuille de score</button>
+    </nav>
+    <div id="cp-p-mission" role="tabpanel" aria-labelledby="cp-t-mission">
     <p class="aide">Mission notée. Vérifiez le rover, puis lancez une seule fois. Après le départ, seul STOP reste possible.</p>
     <form class="cp-form" id="cp-form" autocomplete="off">
       <label>Ligne droite (m)<input id="cp-d1" type="number" inputmode="decimal" step="0.01" min="0.1" max="10" value="${d.d1.toFixed(2)}"></label>
@@ -357,15 +363,19 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
       <svg class="cp-polaire" id="cp-polaire" viewBox="-110 -110 220 120" role="img" aria-label="Balayage du sonar, de −60° à +60°"></svg>
       <dl class="cp-mesures" id="cp-mesures"></dl>
     </section>
+    </div>
+    <div id="cp-p-score" role="tabpanel" aria-labelledby="cp-t-score" hidden></div>
     <button type="button" class="bouton danger-bouton cp-stop" id="cp-stop">STOP · intervention : −20 pts</button>`;
   doc.body.append(dlg);
   const $ = (s) => dlg.querySelector(s);
   const m = competition.mission;
+  let feuille = null; // feuille de score (competition-score.js), créée plus bas
 
   const rendre = () => {
     const occupe = competition.occupe();
     for (const id of ['#cp-d1', '#cp-attente', '#cp-dist1', '#cp-dist2', '#cp-vitesse', '#cp-depart', '#cp-verifier']) $(id).disabled = occupe;
     $('#cp-message').textContent = competition.message;
+    feuille?.repere(m);
     const dur = m.duree(competition.horloge());
     $('#cp-chrono').textContent = formaterDuree(dur);
     $('#cp-statut').textContent = m.etat === 'en_cours' ? 'Mission en cours'
@@ -431,6 +441,21 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
     rendre();
   });
   $('#cp-stop').addEventListener('click', () => competition.stop());
+
+  // Onglets : Mission (suivi) et Feuille de score. Le STOP reste visible dans les deux.
+  const onglets = { 'cp-t-mission': 'cp-p-mission', 'cp-t-score': 'cp-p-score' };
+  for (const [idOnglet, idPanneau] of Object.entries(onglets)) {
+    dlg.querySelector(`#${idOnglet}`).addEventListener('click', () => {
+      for (const [i, p] of Object.entries(onglets)) {
+        const actif = i === idOnglet;
+        dlg.querySelector(`#${i}`).setAttribute('aria-selected', String(actif));
+        dlg.querySelector(`#${i}`).classList.toggle('on', actif);
+        dlg.querySelector(`#${p}`).hidden = !actif;
+      }
+      feuille?.repere(m);
+    });
+  }
+  feuille = monterFeuilleScore(dlg.querySelector('#cp-p-score'), { competition, surMessage });
 
   const bouton = doc.createElement('button');
   bouton.type = 'button';

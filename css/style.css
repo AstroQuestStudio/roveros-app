@@ -1156,3 +1156,16 @@ body.jpo-public #console { display: none !important; }
 .cp-mesures dt { color: var(--t2); }
 .cp-mesures dd { margin: 0; }
 .cp-stop { width: 100%; min-height: 56px; font-size: 17px; margin-top: 12px; }
+.cp-onglets { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--ligne); }
+.cp-onglet { min-height: 44px; padding: 8px 14px; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--t2); font: inherit; cursor: pointer; }
+.cp-onglet.on { color: var(--t1); border-bottom-color: var(--accent); }
+.cp-cases { border: 1px solid var(--ligne); border-radius: 12px; padding: 8px 12px; margin: 0 0 12px; }
+.cp-cases legend { padding: 0 6px; color: var(--t2); font-size: 14px; }
+.cp-cases label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
+.sc-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.sc-table caption { text-align: left; margin-bottom: 4px; }
+.sc-table td { padding: 5px 6px; border-bottom: 1px solid var(--ligne); vertical-align: top; }
+.sc-table td:not(:first-child) { color: var(--t2); }
+.sc-table tr.penalite td:last-child { color: var(--negatif); }
+.sc-table tr.total td { font-weight: 600; color: var(--t1); border-bottom: 0; }
+.sc-essais { font-size: 14px; padding-left: 20px; margin: 0 0 12px; }
