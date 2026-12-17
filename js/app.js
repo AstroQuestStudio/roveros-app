@@ -2832,7 +2832,17 @@ const competition = new Competition({
     return true;
   },
 });
-monterCompetition(document, { competition, ancre: document.getElementById('btn-precision'), surMessage: (m) => afficherToast('err', m) });
+monterCompetition(document, {
+  competition,
+  ancre: document.getElementById('btn-precision'),
+  surMessage: (m) => afficherToast('err', m),
+  // Atelier de préparation (§7) : sonar en direct, dernier test de précision, ouverture du test existant
+  prep: {
+    sonar: () => S.etat?.sonar ?? null,
+    precision: () => essaiPrecision.derniere,
+    ouvrirPrecision: () => document.getElementById('btn-precision')?.click(),
+  },
+});
 
 /** Le tir : le son part toujours (sauf arrêt d'urgence) ; le recul part seulement si la case est cochée et sans refus. */
 function tirer() {

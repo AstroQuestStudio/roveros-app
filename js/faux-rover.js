@@ -130,6 +130,7 @@ const DEFAUTS = {
   w_max: [2.4, 0.5, 5.0], // rad/s : rotation maximale
   vue_large: [0, 0, 600], // s : toutes les N secondes la tête balaie large à la manette (0 = jamais)
   v_aveugle_man: [0.35, 0.05, 1.0], // m/s : vitesse maximale dans une direction que la tête ne regarde pas
+  tpm: [14000, 1000, 30000], // impulsions de l'encodeur par mètre : étalonnage de la distance (reglage tpm)
   accel: [1.5, 0.3, 4.0],
   dist_arret: [0.06, 0.02, 0.4],
   dist_suivi: [0.5, 0.25, 1.5],
@@ -607,6 +608,16 @@ export class FauxRover {
         this.zoneM = Math.max(0, r);
         if (this.zoneM > 0) this.evt(`zone de ${Math.round(this.zoneM * 100)} cm autour d'ici`); // rust100/src/systeme.rs:791
         else this.evt('zone supprimée'); // rust100/src/systeme.rs:794
+        break;
+      }
+      case 'reglage': {
+        // Sans argument : tous les réglages en une ligne. « reglage NOM valeur » : enregistrement (bornes du rover).
+        if (args.length === 0) { this.texte(`reglage ${Object.entries(this.params).map(([n, p]) => `${n}=${p.v}`).join(' ')}`); break; }
+        const p = this.params[args[0]]; const v = Number(args[1]);
+        if (!p || args.length !== 2 || !Number.isFinite(v)) { this.err(`reglage : ${args.join(' ')} : inconnu ou invalide`); break; }
+        p.v = limiter(v, p.min, p.max);
+        this._paramsModifies = true;
+        this.texte(`reglage ${args[0]}=${p.v} enregistre`);
         break;
       }
       case 'infos': this.envoyerInfos(); break;

@@ -6,6 +6,7 @@
 
 import { analyserCles, analyserLigne } from './protocole.js';
 import { monterFeuilleScore } from './competition-score.js';
+import { monterPreparation } from './competition-prep.js';
 
 export const MODE_COMPETITION = 'competition';
 
@@ -218,11 +219,16 @@ export class Competition {
     this.resultatVerif = null; // dernier bilan de vérification
     this.intervention = false; // STOP pendant la mission (−20 points)
     this.message = '';
+    this.abonnes = [];
   }
+
+  /** Un écouteur reçoit toutes les lignes texte du rover (l'atelier de préparation s'y abonne). */
+  abonner(fonction) { this.abonnes.push(fonction); }
 
   /** Toutes les lignes texte du rover passent ici. */
   recevoirLigne(texte) {
     const t = String(texte ?? '');
+    for (const f of this.abonnes) f(t);
     if (t.startsWith('mission ')) {
       if (this.mission.ligne(t, this.horloge())) this.surChangement();
       return;
@@ -328,7 +334,7 @@ export class Competition {
 }
 
 /** Panneau 🏁 : bouton à côté de l'ancre et dialogue (formulaire, vérification, départ, suivi, STOP). */
-export function monterCompetition(doc, { competition, ancre, surMessage = () => {} }) {
+export function monterCompetition(doc, { competition, ancre, surMessage = () => {}, prep = {} }) {
   const d = DEFAUTS_COMPETITION;
   const dlg = doc.createElement('dialog');
   dlg.className = 'feuille cp';
@@ -339,6 +345,7 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
     <nav class="cp-onglets" role="tablist" aria-label="Sections de la compétition">
       <button type="button" role="tab" class="cp-onglet on" id="cp-t-mission" aria-controls="cp-p-mission" aria-selected="true">Mission</button>
       <button type="button" role="tab" class="cp-onglet" id="cp-t-score" aria-controls="cp-p-score" aria-selected="false">Feuille de score</button>
+      <button type="button" role="tab" class="cp-onglet" id="cp-t-prep" aria-controls="cp-p-prep" aria-selected="false">Préparation (§7)</button>
     </nav>
     <div id="cp-p-mission" role="tabpanel" aria-labelledby="cp-t-mission">
     <p class="aide">Mission notée. Vérifiez le rover, puis lancez une seule fois. Après le départ, seul STOP reste possible.</p>
@@ -365,6 +372,7 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
     </section>
     </div>
     <div id="cp-p-score" role="tabpanel" aria-labelledby="cp-t-score" hidden></div>
+    <div id="cp-p-prep" role="tabpanel" aria-labelledby="cp-t-prep" hidden></div>
     <button type="button" class="bouton danger-bouton cp-stop" id="cp-stop">STOP · intervention : −20 pts</button>`;
   doc.body.append(dlg);
   const $ = (s) => dlg.querySelector(s);
@@ -443,7 +451,7 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
   $('#cp-stop').addEventListener('click', () => competition.stop());
 
   // Onglets : Mission (suivi) et Feuille de score. Le STOP reste visible dans les deux.
-  const onglets = { 'cp-t-mission': 'cp-p-mission', 'cp-t-score': 'cp-p-score' };
+  const onglets = { 'cp-t-mission': 'cp-p-mission', 'cp-t-score': 'cp-p-score', 'cp-t-prep': 'cp-p-prep' };
   for (const [idOnglet, idPanneau] of Object.entries(onglets)) {
     dlg.querySelector(`#${idOnglet}`).addEventListener('click', () => {
       for (const [i, p] of Object.entries(onglets)) {
@@ -456,6 +464,7 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
     });
   }
   feuille = monterFeuilleScore(dlg.querySelector('#cp-p-score'), { competition, surMessage });
+  monterPreparation(dlg.querySelector('#cp-p-prep'), { competition, surMessage, ...prep });
 
   const bouton = doc.createElement('button');
   bouton.type = 'button';

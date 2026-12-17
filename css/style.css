@@ -1169,3 +1169,14 @@ body.jpo-public #console { display: none !important; }
 .sc-table tr.penalite td:last-child { color: var(--negatif); }
 .sc-table tr.total td { font-weight: 600; color: var(--t1); border-bottom: 0; }
 .sc-essais { font-size: 14px; padding-left: 20px; margin: 0 0 12px; }
+.cp-prep { list-style: none; margin: 0 0 12px; padding: 0; }
+.cp-prep-etape { padding: 10px 0; border-bottom: 1px solid var(--ligne); }
+.cp-prep-titre { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+.cp-prep-etape label:not(.cp-prep-titre) { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--t2); margin-bottom: 8px; }
+.cp-prep-etape input[type="number"], .cp-prep-etape input[type="text"], .cp-reglages-liste input { min-height: 40px; font: inherit; color: var(--t1); background: var(--s3); border: 1px solid var(--ligne); border-radius: 10px; padding: 6px 10px; }
+.cp-calib { font-size: 12px; font-family: var(--mono, monospace); color: var(--t2); padding-left: 16px; margin: 6px 0; max-height: 140px; overflow-y: auto; }
+.cp-reglages h3 { margin: 16px 0 8px; font-size: 16px; line-height: 24px; }
+.cp-reglages-liste { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.cp-reglages-liste li { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; }
+.cp-reglages-liste input { width: 100%; box-sizing: border-box; }
+@media (max-width: 360px) { .cp-reglages-liste li { grid-template-columns: 1fr; } }

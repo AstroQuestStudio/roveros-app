@@ -370,3 +370,84 @@ test('exports : CSV à séparateur « ; » avec une tentative par ligne ; JSON r
   assert.equal(json.essais.length, 1);
   assert.equal(json.essais[0].resultat.total, 150);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Atelier de préparation (js/competition-prep.js) : correction du tpm, sonar, réglages, fiche, stockage en panne.
+// ---------------------------------------------------------------------------------------------------------------
+import { corrigerTpm, medianeRecente, comparerSonar, lireReglages, ficheValidation, lirePreparation, ecrirePreparation, ETAPES_PREP } from '../js/competition-prep.js';
+
+test('correction du tpm : tpm × d_rover / d_ruban, alerte au-delà de 20 %, entrées invalides refusées', () => {
+  const r = corrigerTpm({ tpmActuel: 14000, dRover: 2.9, dRuban: 3 });
+  assert.equal(r.ok, true);
+  assert.equal(r.valeur, Math.round((14000 * 2.9) / 3));
+  assert.equal(r.alerte, '', 'écart de 3 % : pas d’alerte');
+  assert.match(corrigerTpm({ tpmActuel: 14000, dRover: 2, dRuban: 3 }).alerte, /20 %/);
+  assert.equal(corrigerTpm({ tpmActuel: undefined, dRover: 3, dRuban: 3 }).ok, false);
+  assert.equal(corrigerTpm({ tpmActuel: 14000, dRover: 3, dRuban: 0 }).ok, false, 'division par zéro refusée');
+  // Vérification de la formule : si le rover a estimé 2,9 m pour 3,0 m réels, le nouveau tpm donne bien 3,0 m
+  const nouveau = corrigerTpm({ tpmActuel: 14000, dRover: 2.9, dRuban: 3 }).valeur;
+  assert.ok(Math.abs(14000 * 2.9 / 3 - nouveau) < 1, 'tpm corrigé = tpm × d_rover / d_ruban');
+});
+
+test('sonar : médiane des dernières mesures utiles, comparaison au ruban', () => {
+  assert.equal(medianeRecente([0, 0, 10, 20, 30]), 20, 'les 0 (rien vu) sont ignorés');
+  assert.equal(medianeRecente([10, 20]), 15);
+  assert.equal(medianeRecente([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3), 9, 'seulement les 3 dernières');
+  assert.equal(medianeRecente([0, 0]), null);
+  assert.deepEqual(comparerSonar(30, 31), { ok: true, ecart: 1 });
+  assert.equal(comparerSonar(30, 36).ok, false);
+  assert.equal(comparerSonar(null, 30).ok, null, 'sans ruban : pas de verdict');
+});
+
+test('réglages : lecture de « reglage NOM=valeur … », confirmation « enregistre », autres lignes refusées', () => {
+  assert.deepEqual(lireReglages('reglage tpm=14000 vitesse=0.5'), [{ nom: 'tpm', valeur: 14000 }, { nom: 'vitesse', valeur: 0.5 }]);
+  assert.deepEqual(lireReglages('reglage tpm=13533 enregistre'), [{ nom: 'tpm', valeur: 13533 }]);
+  assert.deepEqual(lireReglages('reglage'), []);
+  assert.equal(lireReglages('modes manuel'), null);
+});
+
+test('fiche de validation : une section par étape (7), mesures et calibration reçues', () => {
+  assert.equal(ETAPES_PREP.length, 7);
+  assert.deepEqual(ETAPES_PREP.map((s) => s.id), ['1', '2', '3', '4', '5', '6', '7']);
+  const fiche = ficheValidation({
+    etapes: { 3: { fait: true, note: 'bon' } },
+    tpm: { avant: 14000, dRover: 2.9, dRuban: 3, nouveau: 13533, envoye: true },
+    cap: { lateral: 0.012, cap: -0.8 },
+    sonar: { ruban: 10, mediane: 11, ecart: 1 },
+    urgenceDelai: '0.4',
+    calib: ['calib tpm=14120 (avant 14000)'],
+  }, new Date(2026, 11, 17));
+  assert.match(fiche, /^# Fiche de validation/);
+  for (const s of ETAPES_PREP) assert.ok(fiche.includes(`## ${s.id}. ${s.titre}`), `section ${s.id}`);
+  assert.match(fiche, /tpm corrigé : 13533/);
+  assert.match(fiche, /Envoyé au rover : oui/);
+  assert.match(fiche, /Déviation latérale : 1,2 cm/);
+  assert.match(fiche, /Délai d’arrêt observé : 0.4 s/);
+  assert.match(fiche, /calib tpm=14120/);
+  assert.match(fiche, /## 3\. Précision[\s\S]*État : fait/);
+});
+
+test('stockage de la préparation : tolérant aux pannes', () => {
+  const memoire = new Map();
+  const stock = { getItem: (k) => (memoire.has(k) ? memoire.get(k) : null), setItem: (k, v) => memoire.set(k, String(v)) };
+  assert.equal(ecrirePreparation({ etapes: { 1: { fait: true } } }, stock), true);
+  assert.equal(lirePreparation(stock).etapes['1'].fait, true);
+  const panne = { getItem() { throw new Error('bloqué'); }, setItem() { throw new Error('plein'); } };
+  assert.deepEqual(lirePreparation(panne), { etapes: {} });
+  assert.equal(ecrirePreparation({}, panne), false);
+  assert.deepEqual(lirePreparation(null), { etapes: {} });
+});
+
+test('FauxRover : « reglage » liste les réglages ; « reglage NOM valeur » enregistre dans les bornes', () => {
+  const trames = [];
+  const rover = new FauxRover({ sortie: (t) => trames.push(decoder(t)), planifier: (fn) => fn(), alea: () => 0.5 });
+  rover.commande('reglage');
+  rover.commande('reglage tpm 15000');
+  rover.commande('reglage tpm 999999');
+  const textes = trames.filter((x) => x.type === 'texte').map((x) => x.texte);
+  assert.ok(textes.some((l) => /^reglage .*tpm=14000/.test(l)), 'liste avec tpm');
+  assert.ok(textes.includes('reglage tpm=15000 enregistre'));
+  assert.ok(textes.includes('reglage tpm=30000 enregistre'), 'borné au maximum du rover');
+  rover.commande('reglage inconnu 3');
+  assert.ok(trames.filter((x) => x.type === 'texte').some((x) => /^err reglage/.test(x.texte)));
+});
