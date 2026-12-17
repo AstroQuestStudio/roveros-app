@@ -348,7 +348,7 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
       <button type="button" role="tab" class="cp-onglet" id="cp-t-prep" aria-controls="cp-p-prep" aria-selected="false">Préparation (§7)</button>
     </nav>
     <div id="cp-p-mission" role="tabpanel" aria-labelledby="cp-t-mission">
-    <p class="aide">Mission notée. Vérifiez le rover, puis lancez une seule fois. Après le départ, seul STOP reste possible.</p>
+    <p class="aide"><strong>Le jour de l'épreuve, le rover part seul :</strong> sans téléphone ni Bluetooth, par un clic sur le bouton BOOTSEL de la carte. Ce panneau sert aux essais : vérifiez le rover, puis lancez une seule fois. Après le départ, seul STOP reste possible.</p>
     <form class="cp-form" id="cp-form" autocomplete="off">
       <label>Ligne droite (m)<input id="cp-d1" type="number" inputmode="decimal" step="0.01" min="0.1" max="10" value="${d.d1.toFixed(2)}"></label>
       <label>Attente immobile (s)<input id="cp-attente" type="number" inputmode="decimal" step="0.1" min="0.5" max="60" value="${d.attente.toFixed(1)}"></label>
@@ -382,6 +382,8 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
   const rendre = () => {
     const occupe = competition.occupe();
     for (const id of ['#cp-d1', '#cp-attente', '#cp-dist1', '#cp-dist2', '#cp-vitesse', '#cp-depart', '#cp-verifier']) $(id).disabled = occupe;
+    // STOP seulement pendant le compte à rebours et la mission (après la fin, il n'arrêterait plus rien).
+    $('#cp-stop').style.display = occupe || m.etat === 'en_cours' ? '' : 'none';
     $('#cp-message').textContent = competition.message;
     feuille?.repere(m);
     const dur = m.duree(competition.horloge());
@@ -413,11 +415,12 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
       <circle class="cp-rover" r="5" cx="0" cy="0"/>`;
     const mesures = $('#cp-mesures');
     mesures.textContent = '';
+    const fr = (n, k) => Number(n).toFixed(k).replace('.', ',');
     const lignes = [
-      ['Ligne droite', m.mesures.ligne && `${Number(m.mesures.ligne.d).toFixed(2)} m, dérive ${Number(m.mesures.ligne.lat * 100).toFixed(1)} cm, cap ${Number(m.mesures.ligne.cap).toFixed(1)}°`],
-      ['Arrêt immobile', m.mesures.immobile && `${Number(m.mesures.immobile.duree).toFixed(1)} s, dérive ${Number(m.mesures.immobile.derive * 100).toFixed(1)} cm`],
-      ['Rotation', m.mesures.rotation && `${Number(m.mesures.rotation.a).toFixed(1)}°`],
-      ['Demi-tour', m.mesures.demi_tour && `${Number(m.mesures.demi_tour.a).toFixed(1)}°`],
+      ['Ligne droite', m.mesures.ligne && `${fr(m.mesures.ligne.d, 2)} m, dérive ${fr(m.mesures.ligne.lat * 100, 1)} cm, cap ${fr(m.mesures.ligne.cap, 1)}°`],
+      ['Arrêt immobile', m.mesures.immobile && `${fr(m.mesures.immobile.duree, 1)} s, dérive ${fr(m.mesures.immobile.derive * 100, 1)} cm`],
+      ['Rotation', m.mesures.rotation && `${fr(m.mesures.rotation.a, 1)}°`],
+      ['Demi-tour', m.mesures.demi_tour && `${fr(m.mesures.demi_tour.a, 1)}°`],
     ];
     for (const [nom, valeur] of lignes) {
       const dt = doc.createElement('dt'); dt.textContent = nom;
