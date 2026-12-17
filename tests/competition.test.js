@@ -46,7 +46,8 @@ test('lireLigneMission : étapes, fin, sonar, mesures ; les autres lignes sont r
   assert.deepEqual(lireLigneMission('mission mesure immobile duree=10.40 derive=0.02'),
     { genre: 'mesure', type: 'immobile', valeurs: { duree: 10.4, derive: 0.02 } });
   assert.equal(lireLigneMission('mission etape inconnue t=1'), null, 'étape inconnue refusée');
-  assert.equal(lireLigneMission('mission fin t=3.00'), null, 'fin sans ok ni echec refusée');
+  // Le firmware Rust termine par « mission fin t=… d1=… » sans « ok » : c'est une fin normale.
+  assert.deepEqual(lireLigneMission('mission fin t=3.00'), { genre: 'fin', t: 3, ok: true, motif: '' });
   assert.equal(lireLigneMission('mission mesure bizarre d=1'), null);
   assert.equal(lireLigneMission('modes manuel chien'), null, 'une ligne qui n’est pas de mission');
   assert.equal(lireLigneMission(''), null);
@@ -450,4 +451,20 @@ test('FauxRover : « reglage » liste les réglages ; « reglage NOM valeur » e
   assert.ok(textes.includes('reglage tpm=30000 enregistre'), 'borné au maximum du rover');
   rover.commande('reglage inconnu 3');
   assert.ok(trames.filter((x) => x.type === 'texte').some((x) => /^err reglage/.test(x.texte)));
+});
+
+test('lignes du firmware Rust : préfixe evt, noms d\'étapes, fin sans « ok », échec', () => {
+  assert.deepEqual(lireLigneMission('evt mission etape ligne t=0.85'),
+    { genre: 'etape', nom: 'ligne_droite', t: 0.85, d: null });
+  assert.equal(lireLigneMission('evt mission etape stabilise t=30.20').nom, 'arret1_ok');
+  assert.equal(lireLigneMission('evt mission etape approche2 t=38.00').nom, 'arret2');
+  const fin = lireLigneMission('evt mission fin t=49.10 d1=2.999 dev=0.1 cap=0.0 derive=0.0 rot=89.6 obs1=0.300 obs2=0.101');
+  assert.equal(fin.genre, 'fin');
+  assert.equal(fin.ok, true);
+  assert.equal(fin.t, 49.1);
+  const echec = lireLigneMission('evt mission echec cible_perdue t=37.40');
+  assert.deepEqual(echec, { genre: 'fin', t: 37.4, ok: false, motif: 'cible_perdue' });
+  assert.equal(lireLigneMission('evt mission sonar a=-15 d=0.92').genre, 'sonar');
+  assert.equal(lireLigneMission('evt mission mesure arret2 d=0.121 avant=0.101').type, 'arret2');
+  assert.equal(lireLigneMission('evt mission etape inconnue t=1'), null);
 });

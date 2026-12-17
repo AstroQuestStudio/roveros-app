@@ -27,6 +27,19 @@ export const LIBELLES_ETAPES = {
   final: 'Position finale',
 };
 
+/**
+ * Noms d'étapes du firmware Rust (navigateur `competition.rs`) ramenés aux étapes de la frise.
+ * Le firmware Python et le rover simulé emploient directement les noms de ETAPES.
+ */
+export const ALIAS_ETAPES = {
+  attente: 'depart', ligne: 'ligne_droite', pause: 'immobile', balayage: 'recherche1', viser: 'obstacle1',
+  affine: 'obstacle1', approche1: 'arret1', stabilise: 'arret1_ok', balayage2: 'recherche2', viser2: 'obstacle2',
+  approche2: 'arret2', arret: 'arret2_ok',
+};
+
+/** Le firmware Rust préfixe ses annonces par « evt » : on l'enlève avant de lire. */
+export const sansPrefixe = (texte) => String(texte ?? '').trim().replace(/^evt\s+/, '');
+
 /** Portée du sonar (m), comme dans l'état reçu du rover (255 cm). */
 export const PORTEE_SONAR = 2.55;
 
@@ -37,22 +50,29 @@ const nombre = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
  * Renvoie { genre: 'etape' | 'fin' | 'sonar' | 'mesure', … } ou null si la ligne n'est pas une ligne de mission reconnue.
  */
 export function lireLigneMission(texte) {
-  const t = String(texte ?? '').trim();
+  const t = sansPrefixe(texte);
   if (!/^mission\s/.test(t)) return null;
   const mots = t.split(/\s+/).slice(1);
   const reste = mots.slice(1);
   switch (mots[0]) {
     case 'etape': {
-      const nom = reste[0];
+      const nom = ALIAS_ETAPES[reste[0]] ?? reste[0];
       if (!ETAPES.includes(nom)) return null;
       const cles = analyserCles(reste.slice(1).join(' '));
       return { genre: 'etape', nom, t: nombre(cles.t), d: nombre(cles.d) };
     }
     case 'fin': {
+      // Python : « mission fin t=<s> ok|echec <motif> » ; Rust : « mission fin t=<s> d1=… » (fin normale, sans mot ok).
       const i = reste.findIndex((m) => m === 'ok' || m === 'echec');
-      if (i < 0) return null;
-      const cles = analyserCles(reste.slice(0, i).join(' '));
+      const cles = analyserCles((i < 0 ? reste : reste.slice(0, i)).join(' '));
+      if (i < 0) return { genre: 'fin', t: nombre(cles.t), ok: true, motif: '' };
       return { genre: 'fin', t: nombre(cles.t), ok: reste[i] === 'ok', motif: reste.slice(i + 1).join(' ') };
+    }
+    case 'echec': {
+      // Rust : « mission echec <raison> t=<s> ».
+      const cles = analyserCles(reste.join(' '));
+      const motif = reste.filter((m) => !m.includes('=')).join(' ');
+      return { genre: 'fin', t: nombre(cles.t), ok: false, motif };
     }
     case 'sonar': {
       const cles = analyserCles(reste.join(' '));
@@ -63,7 +83,7 @@ export function lireLigneMission(texte) {
     }
     case 'mesure': {
       const type = reste[0];
-      if (!['ligne', 'rotation', 'demi_tour', 'immobile'].includes(type)) return null;
+      if (!['ligne', 'rotation', 'demi_tour', 'immobile', 'arret1', 'arret2'].includes(type)) return null;
       return { genre: 'mesure', type, valeurs: analyserCles(reste.slice(1).join(' ')) };
     }
     default: return null;
@@ -229,7 +249,7 @@ export class Competition {
   recevoirLigne(texte) {
     const t = String(texte ?? '');
     for (const f of this.abonnes) f(t);
-    if (t.startsWith('mission ')) {
+    if (sansPrefixe(t).startsWith('mission ')) {
       if (this.mission.ligne(t, this.horloge())) this.surChangement();
       return;
     }
