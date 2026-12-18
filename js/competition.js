@@ -11,7 +11,8 @@ import { monterPreparation } from './competition-prep.js';
 export const MODE_COMPETITION = 'competition';
 
 /** Défauts du cahier : ligne droite (m), attente immobile (s), arrêt devant le 1er obstacle (m), arrêt final (m). */
-export const DEFAUTS_COMPETITION = { d1: 3, attente: 10.4, dist1: 0.3, dist2: 0.1 };
+// Mêmes défauts que le firmware : ligne visée à 2,985 m (milieu de la fenêtre 2,95-3,02 m du cahier), pause 10,25 s.
+export const DEFAUTS_COMPETITION = { d1: 2.985, attente: 10.25, dist1: 0.3, dist2: 0.1 };
 
 /** Ordre des étapes annoncées par le rover (« mission etape <nom> t=<s> [d=<m>] »). */
 export const ETAPES = [
@@ -130,7 +131,7 @@ export function preparerDepart({ d1, attente, dist1, dist2, vitesse = '' } = {})
     if (!(v >= 0.05 && v <= 1.2)) return { ok: false, raison: 'vitesse : entre 0,05 et 1,20 m/s (vide = vitesse du rover)' };
   }
   const params = { ...valeurs, vitesse: v };
-  const texte = `mode ${MODE_COMPETITION} ${valeurs.d1.toFixed(2)} ${valeurs.attente.toFixed(2)} `
+  const texte = `mode ${MODE_COMPETITION} ${valeurs.d1.toFixed(3)} ${valeurs.attente.toFixed(2)} `
     + `${valeurs.dist1.toFixed(2)} ${valeurs.dist2.toFixed(2)}${v === null ? '' : ` ${v.toFixed(2)}`}`;
   return { ok: true, params, texte };
 }
@@ -370,8 +371,8 @@ export function monterCompetition(doc, { competition, ancre, surMessage = () => 
     <div id="cp-p-mission" role="tabpanel" aria-labelledby="cp-t-mission">
     <p class="aide"><strong>Le jour de l'épreuve, le rover part seul :</strong> sans téléphone ni Bluetooth, par un clic sur le bouton BOOTSEL de la carte. Ce panneau sert aux essais : vérifiez le rover, puis lancez une seule fois. Après le départ, seul STOP reste possible.</p>
     <form class="cp-form" id="cp-form" autocomplete="off">
-      <label>Ligne droite (m)<input id="cp-d1" type="number" inputmode="decimal" step="0.01" min="0.1" max="10" value="${d.d1.toFixed(2)}"></label>
-      <label>Attente immobile (s)<input id="cp-attente" type="number" inputmode="decimal" step="0.1" min="0.5" max="60" value="${d.attente.toFixed(1)}"></label>
+      <label>Ligne droite (m)<input id="cp-d1" type="number" inputmode="decimal" step="0.005" min="0.1" max="10" value="${d.d1.toFixed(3)}"></label>
+      <label>Attente immobile (s)<input id="cp-attente" type="number" inputmode="decimal" step="0.05" min="0.5" max="60" value="${d.attente.toFixed(2)}"></label>
       <label>Arrêt devant le 1er obstacle (m)<input id="cp-dist1" type="number" inputmode="decimal" step="0.01" min="0.1" max="2" value="${d.dist1.toFixed(2)}"></label>
       <label>Arrêt final devant le 2e obstacle (m)<input id="cp-dist2" type="number" inputmode="decimal" step="0.01" min="0.02" max="1" value="${d.dist2.toFixed(2)}"></label>
       <label>Vitesse (m/s, vide = vitesse du rover)<input id="cp-vitesse" type="number" inputmode="decimal" step="0.05" min="0.05" max="1.2" placeholder="défaut du rover"></label>

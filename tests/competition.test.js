@@ -93,10 +93,10 @@ test('preparerDepart : défauts du cahier, vitesse facultative, bornes', () => {
   const d = DEFAUTS_COMPETITION;
   const ok = preparerDepart({ d1: '3', attente: '10.4', dist1: '0.3', dist2: '0.1', vitesse: '' });
   assert.equal(ok.ok, true);
-  assert.equal(ok.texte, 'mode competition 3.00 10.40 0.30 0.10', 'sans vitesse : le rover garde la sienne');
+  assert.equal(ok.texte, 'mode competition 3.000 10.40 0.30 0.10', 'sans vitesse : le rover garde la sienne');
   assert.equal(ok.params.vitesse, null);
   assert.equal(preparerDepart({ d1: d.d1, attente: d.attente, dist1: d.dist1, dist2: d.dist2, vitesse: '0,35' }).texte,
-    'mode competition 3.00 10.40 0.30 0.10 0.35', 'virgule décimale acceptée');
+    'mode competition 2.985 10.25 0.30 0.10 0.35', 'virgule décimale acceptée');
   assert.equal(preparerDepart({ d1: '0', attente: '10', dist1: '0.3', dist2: '0.1' }).ok, false, 'distance nulle refusée');
   assert.equal(preparerDepart({ d1: '3', attente: '', dist1: '0.3', dist2: '0.1' }).ok, false, 'attente vide refusée');
   assert.equal(preparerDepart({ d1: '3', attente: '10', dist1: '0.3', dist2: '0.1', vitesse: '2' }).ok, false, 'vitesse trop haute refusée');
@@ -139,10 +139,10 @@ test('Competition : départ en trois temps (3-2-1) puis UNE commande', () => {
   t.avancer(1000); assert.equal(c.message, 'Départ dans 2…');
   t.avancer(1000); assert.equal(c.message, 'Départ dans 1…');
   t.avancer(999); assert.equal(envois.length, 0);
-  t.avancer(1); assert.deepEqual(envois, ['mode competition 3.00 10.40 0.30 0.10']);
+  t.avancer(1); assert.deepEqual(envois, ['mode competition 3.000 10.40 0.30 0.10']);
   assert.equal(c.mission.etat, 'en_cours');
   t.avancer(60000);
-  assert.deepEqual(envois, ['mode competition 3.00 10.40 0.30 0.10'], 'jamais de seconde commande');
+  assert.deepEqual(envois, ['mode competition 3.000 10.40 0.30 0.10'], 'jamais de seconde commande');
   assert.equal(c.depart({ d1: '3', attente: '10', dist1: '0.3', dist2: '0.1' }).ok, false, 'pas de second départ pendant la mission');
 });
 
